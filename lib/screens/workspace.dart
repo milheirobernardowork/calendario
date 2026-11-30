@@ -459,6 +459,69 @@ class _Block {
               ])
         [for (final c in r as List) TextEditingController(text: '$c')],
     ];
+    style = Map<String, dynamic>.from(data['style'] as Map? ?? const {});
+    final savedStyles = data['cellStyles'] as List?;
+    final savedSpans = data['spans'] as List?;
+    bool sameShape(List? l) =>
+        l != null &&
+        l.length == cells.length &&
+        [for (var r = 0; r < cells.length; r++) (l[r] as List).length]
+            .every((n) => n == columns);
+    cellStyles = [
+      for (var r = 0; r < cells.length; r++)
+        [
+          for (var c = 0; c < columns; c++)
+            sameShape(savedStyles)
+                ? Map<String, dynamic>.from(
+                    (savedStyles![r] as List)[c] as Map? ?? const {},
+                  )
+                : <String, dynamic>{},
+        ],
+    ];
+    spans = [
+      for (var r = 0; r < cells.length; r++)
+        [
+          for (var c = 0; c < columns; c++)
+            sameShape(savedSpans)
+                ? ((savedSpans![r] as List)[c] as num).toInt()
+                : 1,
+        ],
+    ];
+    final saved = data['widths'] as List?;
+    widths = [
+      for (var i = 0; i < columns; i++)
+        saved != null && i < saved.length
+            ? (saved[i] as num).toDouble()
+            : defaultWidth,
+    ];
+  }
+
+  static const defaultWidth = 180.0;
+
+  /// Largura de cada coluna da tabela (em píxeis).
+  late List<double> widths;
+
+  /// Formatação do bloco: `b` negrito, `i` itálico, `a` alinhamento
+  /// (left, center, right).
+  late Map<String, dynamic> style;
+
+  /// Formatação de cada célula da tabela (como [style]).
+  late List<List<Map<String, dynamic>>> cellStyles;
+
+  /// Quantas colunas ocupa cada célula: 1 normal, 2+ juntada com as da
+  /// direita, 0 escondida (faz parte de uma célula juntada).
+  late List<List<int>> spans;
+
+  /// Desfaz a junção da célula que cobre a coluna [col] da linha [r].
+  void unmergeAt(int r, int col) {
+    var start = col;
+    while (start > 0 && spans[r][start] == 0) {
+      start--;
+    }
+    final n = spans[r][start];
+    for (var k = start; k < start + n && k < columns; k++) {
+      spans[r][k] = 1;
+    }
   }
 
   final String id;
@@ -480,6 +543,10 @@ class _Block {
       'rows': [
         for (final r in cells) [for (final c in r) c.text],
       ],
+    if (type == 'table') 'widths': widths,
+    if (type == 'table') 'cellStyles': cellStyles,
+    if (type == 'table') 'spans': spans,
+    if (type != 'table' && style.isNotEmpty) 'style': style,
   };
 
   void dispose() {
@@ -519,6 +586,141 @@ class _PageEditorState extends State<_PageEditor> {
     for (final b in widget.page.blocks) _Block(b),
   ];
   Timer? _saveTimer;
+
+  /// Bloco (ou célula de tabela) onde está o cursor: é a ele que a barra de
+  /// formatação se aplica.
+  ({_Block block, int? r, int? c})? _target;
+
+  Map<String, dynamic>? get _targetStyle {
+    final t = _target;
+    if (t == null || !_blocks.contains(t.block)) return null;
+    if (t.r == null) return t.block.style;
+    if (t.r! >= t.block.cells.length || t.c! >= t.block.columns) return null;
+    return t.block.cellStyles[t.r!][t.c!];
+  }
+
+  void _toggleStyle(String key) {
+    final st = _targetStyle;
+    if (st == null) return;
+    st[key] == true ? st.remove(key) : st[key] = true;
+    _structureChanged();
+  }
+
+  void _setAlign(String align) {
+    final st = _targetStyle;
+    if (st == null) return;
+    align == 'left' ? st.remove('a') : st['a'] = align;
+    _structureChanged();
+  }
+
+  /// Junta a célula com a que está à direita (o texto passa para a da
+  /// esquerda).
+  void _mergeRight(_Block b, int r, int c) {
+    final span = b.spans[r][c];
+    final next = c + span;
+    if (next >= b.columns) return;
+    final nextSpan = b.spans[r][next];
+    final moved = b.cells[r][next].text.trim();
+    if (moved.isNotEmpty) {
+      final mine = b.cells[r][c].text.trim();
+      b.cells[r][c].text = mine.isEmpty ? moved : '$mine $moved';
+      b.cells[r][next].text = '';
+    }
+    b.spans[r][c] = span + nextSpan;
+    for (var k = next; k < next + nextSpan; k++) {
+      b.spans[r][k] = 0;
+    }
+    _structureChanged();
+  }
+
+  void _split(_Block b, int r, int c) {
+    b.unmergeAt(r, c);
+    _structureChanged();
+  }
+
+  /// Barra de formatação (negrito, itálico, alinhamento e, numa tabela,
+  /// juntar / separar células).
+  Widget _formatBar(BuildContext context) {
+    final st = _targetStyle;
+    final enabled = st != null;
+    final t = _target;
+    final cell = enabled && t!.r != null ? t : null;
+    Widget toggle(IconData icon, String tip, bool on, VoidCallback f) =>
+        IconButton(
+          tooltip: tip,
+          isSelected: on,
+          icon: Icon(icon),
+          style: IconButton.styleFrom(visualDensity: VisualDensity.compact),
+          onPressed: enabled ? f : null,
+        );
+    final align = st?['a'] as String? ?? 'left';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          toggle(
+            Icons.format_bold,
+            'Negrito',
+            st?['b'] == true,
+            () => _toggleStyle('b'),
+          ),
+          toggle(
+            Icons.format_italic,
+            'Itálico',
+            st?['i'] == true,
+            () => _toggleStyle('i'),
+          ),
+          const SizedBox(width: 8),
+          toggle(
+            Icons.format_align_left,
+            'Alinhar à esquerda',
+            align == 'left',
+            () => _setAlign('left'),
+          ),
+          toggle(
+            Icons.format_align_center,
+            'Centrar',
+            align == 'center',
+            () => _setAlign('center'),
+          ),
+          toggle(
+            Icons.format_align_right,
+            'Alinhar à direita',
+            align == 'right',
+            () => _setAlign('right'),
+          ),
+          if (cell != null) ...[
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed:
+                  cell.c! + cell.block.spans[cell.r!][cell.c!] <
+                      cell.block.columns
+                  ? () => _mergeRight(cell.block, cell.r!, cell.c!)
+                  : null,
+              icon: const Icon(Icons.call_merge, size: 18),
+              label: const Text('Juntar à direita'),
+            ),
+            TextButton.icon(
+              onPressed: cell.block.spans[cell.r!][cell.c!] > 1
+                  ? () => _split(cell.block, cell.r!, cell.c!)
+                  : null,
+              icon: const Icon(Icons.call_split, size: 18),
+              label: const Text('Separar'),
+            ),
+          ],
+          if (!enabled)
+            Text(
+              '  Clica num texto ou numa célula para o formatar',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -749,7 +951,8 @@ class _PageEditorState extends State<_PageEditor> {
             ],
           ),
         ),
-        const Divider(height: 16),
+        _formatBar(context),
+        const Divider(height: 8),
         Expanded(
           child: ReorderableListView.builder(
             padding: const EdgeInsets.fromLTRB(8, 4, 16, 24),
@@ -847,20 +1050,35 @@ class _PageEditorState extends State<_PageEditor> {
     );
   }
 
+  /// Campo de texto de um bloco. Com [block], aplica-lhe a formatação
+  /// (negrito, itálico, alinhamento) e, ao ganhar o cursor, passa a ser o
+  /// alvo da barra de formatação.
   Widget _field(
     TextEditingController c, {
     TextStyle? style,
     String hint = 'Escreve aqui…',
-  }) => TextField(
-    controller: c,
-    maxLines: null,
-    style: style,
-    textCapitalization: TextCapitalization.sentences,
-    decoration: InputDecoration.collapsed(hintText: hint).copyWith(
-      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-      isDense: true,
-    ),
-  );
+    _Block? block,
+  }) {
+    final st = block?.style ?? const <String, dynamic>{};
+    final field = TextField(
+      controller: c,
+      maxLines: null,
+      style: _styled(style, st),
+      textAlign: _alignOf(st),
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration.collapsed(hintText: hint).copyWith(
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        isDense: true,
+      ),
+    );
+    if (block == null) return field;
+    return Focus(
+      onFocusChange: (has) {
+        if (has) setState(() => _target = (block: block, r: null, c: null));
+      },
+      child: field,
+    );
+  }
 
   Widget _blockBody(BuildContext context, _Block b) {
     final theme = Theme.of(context);
@@ -871,6 +1089,7 @@ class _PageEditorState extends State<_PageEditor> {
           padding: const EdgeInsets.only(top: 8),
           child: _field(
             b.text,
+            block: b,
             hint: 'Título',
             style: theme.textTheme.headlineSmall!.copyWith(
               fontWeight: FontWeight.w700,
@@ -882,6 +1101,7 @@ class _PageEditorState extends State<_PageEditor> {
           padding: const EdgeInsets.only(top: 4),
           child: _field(
             b.text,
+            block: b,
             hint: 'Subtítulo',
             style: theme.textTheme.titleLarge!.copyWith(
               fontWeight: FontWeight.w600,
@@ -896,7 +1116,9 @@ class _PageEditorState extends State<_PageEditor> {
               padding: EdgeInsets.fromLTRB(4, 8, 10, 0),
               child: Text('•', style: TextStyle(fontSize: 16)),
             ),
-            Expanded(child: _field(b.text, hint: 'Item')),
+            Expanded(
+              child: _field(b.text, block: b, hint: 'Item'),
+            ),
           ],
         );
       case 'todo':
@@ -914,6 +1136,7 @@ class _PageEditorState extends State<_PageEditor> {
             Expanded(
               child: _field(
                 b.text,
+                block: b,
                 hint: 'Tarefa',
                 style: b.checked
                     ? TextStyle(
@@ -946,6 +1169,7 @@ class _PageEditorState extends State<_PageEditor> {
                   children: [
                     _field(
                       b.text,
+                      block: b,
                       hint: 'Nome do link',
                       style: TextStyle(
                         color: scheme.primary,
@@ -966,7 +1190,7 @@ class _PageEditorState extends State<_PageEditor> {
       case 'table':
         return _table(context, b);
       default:
-        return _field(b.text);
+        return _field(b.text, block: b);
     }
   }
 
@@ -977,6 +1201,8 @@ class _PageEditorState extends State<_PageEditor> {
 
     void insertRow(int at) {
       b.cells.insert(at, [for (var i = 0; i < b.columns; i++) cell()]);
+      b.cellStyles.insert(at, [for (var i = 0; i < b.columns; i++) {}]);
+      b.spans.insert(at, [for (var i = 0; i < b.columns; i++) 1]);
       _structureChanged();
     }
 
@@ -985,51 +1211,85 @@ class _PageEditorState extends State<_PageEditor> {
       for (final c in b.cells.removeAt(r)) {
         c.dispose();
       }
+      b.cellStyles.removeAt(r);
+      b.spans.removeAt(r);
+      _target = null;
       _structureChanged();
     }
 
     void insertColumn(int at) {
-      for (final r in b.cells) {
-        r.insert(at, cell());
+      for (var r = 0; r < b.cells.length; r++) {
+        // Uma junção que atravesse o sítio da coluna nova é desfeita.
+        if (at < b.columns && b.spans[r][at] == 0) b.unmergeAt(r, at);
+        b.cells[r].insert(at, cell());
+        b.cellStyles[r].insert(at, {});
+        b.spans[r].insert(at, 1);
       }
+      b.widths.insert(at, _Block.defaultWidth);
       _structureChanged();
     }
 
     void deleteColumn(int col) {
       if (b.columns <= 1) return;
-      for (final r in b.cells) {
-        r.removeAt(col).dispose();
+      for (var r = 0; r < b.cells.length; r++) {
+        if (b.spans[r][col] != 1) b.unmergeAt(r, col);
+        b.cells[r].removeAt(col).dispose();
+        b.cellStyles[r].removeAt(col);
+        b.spans[r].removeAt(col);
       }
+      b.widths.removeAt(col);
+      _target = null;
       _structureChanged();
     }
 
-    /// Botão direito numa célula: inserir ou eliminar a linha / coluna dela.
+    /// Botão direito numa célula: inserir, eliminar, juntar ou separar.
     Future<void> cellMenu(int r, int col, Offset at) async {
       final overlay =
           Overlay.of(context).context.findRenderObject()! as RenderBox;
+      final span = b.spans[r][col];
       final choice = await showMenu<String>(
         context: context,
         position: RelativeRect.fromRect(
           at & const Size(1, 1),
           Offset.zero & overlay.size,
         ),
-        items: const [
-          PopupMenuItem(value: 'row-above', child: Text('Inserir linha acima')),
-          PopupMenuItem(
+        items: [
+          const PopupMenuItem(
+            value: 'row-above',
+            child: Text('Inserir linha acima'),
+          ),
+          const PopupMenuItem(
             value: 'row-below',
             child: Text('Inserir linha abaixo'),
           ),
-          PopupMenuItem(value: 'row-delete', child: Text('Eliminar linha')),
-          PopupMenuDivider(),
-          PopupMenuItem(
+          const PopupMenuItem(
+            value: 'row-delete',
+            child: Text('Eliminar linha'),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(
             value: 'col-left',
             child: Text('Inserir coluna à esquerda'),
           ),
-          PopupMenuItem(
+          const PopupMenuItem(
             value: 'col-right',
             child: Text('Inserir coluna à direita'),
           ),
-          PopupMenuItem(value: 'col-delete', child: Text('Eliminar coluna')),
+          const PopupMenuItem(
+            value: 'col-delete',
+            child: Text('Eliminar coluna'),
+          ),
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'merge',
+            enabled: col + span < b.columns,
+            child: const Text('Juntar com a célula à direita'),
+          ),
+          PopupMenuItem(
+            value: 'split',
+            enabled: span > 1,
+            child: const Text('Separar células'),
+          ),
         ],
       );
       switch (choice) {
@@ -1042,9 +1302,13 @@ class _PageEditorState extends State<_PageEditor> {
         case 'col-left':
           insertColumn(col);
         case 'col-right':
-          insertColumn(col + 1);
+          insertColumn(col + span);
         case 'col-delete':
           deleteColumn(col);
+        case 'merge':
+          _mergeRight(b, r, col);
+        case 'split':
+          _split(b, r, col);
       }
     }
 
@@ -1079,6 +1343,98 @@ class _PageEditorState extends State<_PageEditor> {
       choice.$1 ? deleteRow(choice.$2) : deleteColumn(choice.$2);
     }
 
+    Widget cellBox(int r, int col) {
+      final span = b.spans[r][col];
+      var width = 0.0;
+      for (var k = col; k < col + span; k++) {
+        width += b.widths[k];
+      }
+      final last = col + span >= b.columns;
+      final st = b.cellStyles[r][col];
+      final selected =
+          _target?.block == b && _target?.r == r && _target?.c == col;
+      return Container(
+        width: width,
+        decoration: BoxDecoration(
+          // A primeira linha é o cabeçalho.
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.08)
+              : r == 0
+              ? scheme.surfaceContainerHigh
+              : null,
+          border: Border(
+            right: last
+                ? BorderSide.none
+                : BorderSide(color: scheme.outlineVariant),
+            bottom: r == b.cells.length - 1
+                ? BorderSide.none
+                : BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Stack(
+          children: [
+            Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) {
+                if (e.kind == PointerDeviceKind.mouse &&
+                    e.buttons & kSecondaryMouseButton != 0) {
+                  cellMenu(r, col, e.position);
+                }
+              },
+              child: Focus(
+                onFocusChange: (has) {
+                  if (has) {
+                    setState(() => _target = (block: b, r: r, c: col));
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: TextField(
+                    controller: b.cells[r][col],
+                    maxLines: null,
+                    // O botão direito abre o menu da tabela.
+                    contextMenuBuilder: null,
+                    textAlign: _alignOf(st),
+                    style: _styled(
+                      TextStyle(
+                        fontWeight: r == 0 ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                      st,
+                    ),
+                    decoration: const InputDecoration.collapsed(hintText: '')
+                        .copyWith(
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          isDense: true,
+                        ),
+                  ),
+                ),
+              ),
+            ),
+            // Arrastar a borda direita muda a largura da (última) coluna.
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: 0,
+              width: 10,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeColumn,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragUpdate: (d) => setState(() {
+                    final k = col + span - 1;
+                    b.widths[k] = (b.widths[k] + d.delta.dx).clamp(60.0, 800.0);
+                  }),
+                  onHorizontalDragEnd: (_) => _changed(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -1086,65 +1442,29 @@ class _PageEditorState extends State<_PageEditor> {
         children: [
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Table(
-              defaultColumnWidth: const FixedColumnWidth(180),
-              border: TableBorder.all(
-                color: scheme.outlineVariant,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.outlineVariant),
                 borderRadius: BorderRadius.circular(8),
               ),
-              children: [
-                for (var r = 0; r < b.cells.length; r++)
-                  TableRow(
-                    // A primeira linha é o cabeçalho.
-                    decoration: r == 0
-                        ? BoxDecoration(color: scheme.surfaceContainerHigh)
-                        : null,
-                    children: [
-                      for (var col = 0; col < b.cells[r].length; col++)
-                        // A célula ocupa a altura toda da linha, para o
-                        // botão direito funcionar em qualquer ponto dela.
-                        TableCell(
-                          verticalAlignment:
-                              TableCellVerticalAlignment.intrinsicHeight,
-                          child: Listener(
-                            behavior: HitTestBehavior.opaque,
-                            onPointerDown: (e) {
-                              if (e.kind == PointerDeviceKind.mouse &&
-                                  e.buttons & kSecondaryMouseButton != 0) {
-                                cellMenu(r, col, e.position);
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: TextField(
-                                controller: b.cells[r][col],
-                                maxLines: null,
-                                // O botão direito abre o menu da tabela.
-                                contextMenuBuilder: null,
-                                style: TextStyle(
-                                  fontWeight: r == 0
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                ),
-                                decoration:
-                                    const InputDecoration.collapsed(
-                                      hintText: '',
-                                    ).copyWith(
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            vertical: 10,
-                                          ),
-                                      isDense: true,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var r = 0; r < b.cells.length; r++)
+                    IntrinsicHeight(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var col = 0; col < b.columns; col++)
+                            if (b.spans[r][col] > 0) cellBox(r, col),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           Wrap(
@@ -1166,7 +1486,8 @@ class _PageEditorState extends State<_PageEditor> {
                 label: const Text('Eliminar linha ou coluna…'),
               ),
               Text(
-                '  Botão direito numa célula para mais opções',
+                '  Botão direito numa célula para mais opções · arrasta a '
+                'borda de uma coluna para mudar a largura',
                 style: TextStyle(fontSize: 12, color: scheme.outline),
               ),
             ],
@@ -1176,3 +1497,18 @@ class _PageEditorState extends State<_PageEditor> {
     );
   }
 }
+
+/// Aplica negrito / itálico de [st] ao estilo [base].
+TextStyle _styled(TextStyle? base, Map<String, dynamic> st) {
+  final b = base ?? const TextStyle();
+  return b.copyWith(
+    fontWeight: st['b'] == true ? FontWeight.w700 : b.fontWeight,
+    fontStyle: st['i'] == true ? FontStyle.italic : b.fontStyle,
+  );
+}
+
+TextAlign _alignOf(Map<String, dynamic> st) => switch (st['a']) {
+  'center' => TextAlign.center,
+  'right' => TextAlign.right,
+  _ => TextAlign.left,
+};
