@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,7 +34,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       id: newId(),
       title: 'Nova página',
       folder: inFolder,
-      color: current?.color ?? defaultEventColor,
+      color: _freeColor(siblings),
       position: siblings.isEmpty
           ? 0
           : siblings.map((p) => p.position).reduce((a, b) => a > b ? a : b) + 1,
@@ -45,6 +46,108 @@ class _WorkspacePageState extends State<WorkspacePage> {
     store.savePage(page);
     setState(() => _selected = page.id);
   }
+
+  /// Uma cor que ainda não esteja nas páginas da pasta (se já estiverem
+  /// todas, volta ao início).
+  static int _freeColor(Iterable<WorkPage> siblings) {
+    final used = {for (final p in siblings) p.color};
+    for (var i = 0; i < eventColors.length; i++) {
+      final c = (defaultEventColor + i) % eventColors.length;
+      if (!used.contains(c)) return c;
+    }
+    return siblings.length % eventColors.length;
+  }
+
+  /// Copia uma página (na mesma pasta, com outra cor).
+  void _duplicate(WorkPage p) {
+    final siblings = store.pages.where((x) => x.folder == p.folder);
+    final copy = WorkPage(
+      id: newId(),
+      title: '${p.title} (cópia)',
+      folder: p.folder,
+      color: _freeColor(siblings),
+      blocks: [
+        for (final b in p.blocks) {...b, 'id': newId()},
+      ],
+      updatedAt: DateTime.now().toUtc(),
+    );
+    store.savePage(copy);
+    setState(() => _selected = copy.id);
+  }
+
+  void _deleteWithUndo(WorkPage p) {
+    store.deletePage(p);
+    if (_selected == p.id) setState(() => _selected = null);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('"${p.title}" eliminada'),
+        persist: false,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Anular',
+          onPressed: () => store.restorePage(p),
+        ),
+      ),
+    );
+  }
+
+  /// Botão direito (ou toque longo) numa página: copiar ou eliminar.
+  Future<void> _pageMenu(WorkPage p, Offset at) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'copy',
+          child: ListTile(
+            leading: Icon(Icons.copy_outlined),
+            title: Text('Copiar'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            leading: Icon(
+              Icons.delete_outline,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: const Text('Eliminar'),
+          ),
+        ),
+      ],
+    );
+    if (choice == 'copy') _duplicate(p);
+    if (choice == 'delete') _deleteWithUndo(p);
+  }
+
+  /// Uma página largada numa pasta passa para essa pasta.
+  void _moveToFolder(WorkPage p, String folder) {
+    if (p.folder == folder) return;
+    p.folder = folder;
+    store.savePage(p);
+  }
+
+  /// Zona onde se pode largar uma página arrastada.
+  Widget _folderTarget(String folder, Widget child) => DragTarget<WorkPage>(
+    onWillAcceptWithDetails: (d) => d.data.folder != folder,
+    onAcceptWithDetails: (d) => _moveToFolder(d.data, folder),
+    builder: (context, candidates, _) => Container(
+      decoration: BoxDecoration(
+        color: candidates.isEmpty
+            ? null
+            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: child,
+    ),
+  );
 
   Future<void> _newFolder() async {
     final name = await _askText(context, 'Nova pasta', '', 'Nome da pasta');
@@ -65,7 +168,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     }
     Widget pageTile(WorkPage p) {
       final selected = p.id == _selected;
-      return Padding(
+      final tile = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         child: Material(
           color: selected ? scheme.secondaryContainer : Colors.transparent,
@@ -104,34 +207,57 @@ class _WorkspacePageState extends State<WorkspacePage> {
           ),
         ),
       );
+      final menu = GestureDetector(
+        onSecondaryTapDown: (d) => _pageMenu(p, d.globalPosition),
+        child: tile,
+      );
+      // Arrastar para outra pasta (no telemóvel, com toque longo).
+      return LongPressDraggable<WorkPage>(
+        data: p,
+        delay: const Duration(milliseconds: 250),
+        feedback: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(p.title),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: 0.4, child: tile),
+        child: menu,
+      );
     }
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Workspace',
-                  style: theme.textTheme.titleLarge!.copyWith(
-                    fontWeight: FontWeight.w700,
+        // Largar uma página no título tira-a da pasta.
+        _folderTarget(
+          '',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Workspace',
+                    style: theme.textTheme.titleLarge!.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Nova pasta',
-                icon: const Icon(Icons.create_new_folder_outlined),
-                onPressed: _newFolder,
-              ),
-              IconButton(
-                tooltip: 'Nova página',
-                icon: const Icon(Icons.add),
-                onPressed: _newPage,
-              ),
-            ],
+                IconButton(
+                  tooltip: 'Nova pasta',
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  onPressed: _newFolder,
+                ),
+                IconButton(
+                  tooltip: 'Nova página',
+                  icon: const Icon(Icons.add),
+                  onPressed: _newPage,
+                ),
+              ],
+            ),
           ),
         ),
         if (byFolder.isEmpty)
@@ -148,47 +274,54 @@ class _WorkspacePageState extends State<WorkspacePage> {
         for (final p in byFolder[''] ?? const <WorkPage>[]) pageTile(p),
         for (final entry in byFolder.entries)
           if (entry.key.isNotEmpty) ...[
-            InkWell(
-              onTap: () => setState(() {
-                _collapsed.contains(entry.key)
-                    ? _collapsed.remove(entry.key)
-                    : _collapsed.add(entry.key);
-              }),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 14, 4, 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      _collapsed.contains(entry.key)
-                          ? Icons.chevron_right
-                          : Icons.expand_more,
-                      size: 20,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        entry.key,
-                        style: theme.textTheme.titleSmall!.copyWith(
-                          fontWeight: FontWeight.w700,
+            // Largar aqui uma página move-a para esta pasta.
+            _folderTarget(
+              entry.key,
+              InkWell(
+                onTap: () => setState(() {
+                  _collapsed.contains(entry.key)
+                      ? _collapsed.remove(entry.key)
+                      : _collapsed.add(entry.key);
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 14, 4, 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _collapsed.contains(entry.key)
+                            ? Icons.chevron_right
+                            : Icons.expand_more,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          entry.key,
+                          style: theme.textTheme.titleSmall!.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    PopupMenuButton<String>(
-                      iconSize: 18,
-                      tooltip: 'Pasta',
-                      onSelected: (v) => v == 'new'
-                          ? _newPage(folder: entry.key)
-                          : _renameFolder(entry.key),
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'new', child: Text('Nova página')),
-                        PopupMenuItem(
-                          value: 'rename',
-                          child: Text('Mudar o nome'),
-                        ),
-                      ],
-                    ),
-                  ],
+                      PopupMenuButton<String>(
+                        iconSize: 18,
+                        tooltip: 'Pasta',
+                        onSelected: (v) => v == 'new'
+                            ? _newPage(folder: entry.key)
+                            : _renameFolder(entry.key),
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'new',
+                            child: Text('Nova página'),
+                          ),
+                          PopupMenuItem(
+                            value: 'rename',
+                            child: Text('Mudar o nome'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -443,6 +576,38 @@ class _PageEditorState extends State<_PageEditor> {
     _changed();
   }
 
+  /// Copia um bloco para logo a seguir.
+  void _copyBlock(_Block b) {
+    final copy = _Block({...b.toJson(), 'id': newId()});
+    _listen(copy);
+    setState(() => _blocks.insert(_blocks.indexOf(b) + 1, copy));
+    _changed();
+  }
+
+  Future<void> _blockMenu(_Block b, Offset at) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(value: 'copy', child: Text('Copiar bloco')),
+        PopupMenuItem(
+          value: 'delete',
+          child: Text(
+            'Eliminar',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      ],
+    );
+    if (choice == 'copy') _copyBlock(b);
+    if (choice == 'delete') _remove(b);
+  }
+
   void _remove(_Block b) {
     setState(() => _blocks.remove(b));
     b.dispose();
@@ -628,14 +793,18 @@ class _PageEditorState extends State<_PageEditor> {
       key: ValueKey(b.id),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ReorderableDragStartListener(
-          index: i,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10, right: 4),
-            child: Icon(
-              Icons.drag_indicator,
-              size: 18,
-              color: scheme.outlineVariant,
+        // Botão direito na pega: copiar ou eliminar o bloco.
+        GestureDetector(
+          onSecondaryTapDown: (d) => _blockMenu(b, d.globalPosition),
+          child: ReorderableDragStartListener(
+            index: i,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10, right: 4),
+              child: Icon(
+                Icons.drag_indicator,
+                size: 18,
+                color: scheme.outlineVariant,
+              ),
             ),
           ),
         ),
@@ -647,6 +816,8 @@ class _PageEditorState extends State<_PageEditor> {
           onSelected: (v) {
             if (v == 'delete') {
               _remove(b);
+            } else if (v == 'copy') {
+              _copyBlock(b);
             } else if (v.startsWith('add:')) {
               _add(v.substring(4), at: _blocks.indexOf(b) + 1);
             } else {
@@ -665,6 +836,7 @@ class _PageEditorState extends State<_PageEditor> {
               value: 'add:text',
               child: Text('Novo bloco por baixo'),
             ),
+            const PopupMenuItem(value: 'copy', child: Text('Copiar bloco')),
             PopupMenuItem(
               value: 'delete',
               child: Text('Eliminar', style: TextStyle(color: scheme.error)),
@@ -800,36 +972,111 @@ class _PageEditorState extends State<_PageEditor> {
 
   Widget _table(BuildContext context, _Block b) {
     final scheme = Theme.of(context).colorScheme;
-    void addRow() {
-      final row = [for (var i = 0; i < b.columns; i++) TextEditingController()];
-      for (final c in row) {
-        c.addListener(_changed);
-      }
-      b.cells.add(row);
+    TextEditingController cell() =>
+        TextEditingController()..addListener(_changed);
+
+    void insertRow(int at) {
+      b.cells.insert(at, [for (var i = 0; i < b.columns; i++) cell()]);
       _structureChanged();
     }
 
-    void addColumn() {
-      for (final r in b.cells) {
-        r.add(TextEditingController()..addListener(_changed));
-      }
-      _structureChanged();
-    }
-
-    void removeRow() {
+    void deleteRow(int r) {
       if (b.cells.length <= 1) return;
-      for (final c in b.cells.removeLast()) {
+      for (final c in b.cells.removeAt(r)) {
         c.dispose();
       }
       _structureChanged();
     }
 
-    void removeColumn() {
-      if (b.columns <= 1) return;
+    void insertColumn(int at) {
       for (final r in b.cells) {
-        r.removeLast().dispose();
+        r.insert(at, cell());
       }
       _structureChanged();
+    }
+
+    void deleteColumn(int col) {
+      if (b.columns <= 1) return;
+      for (final r in b.cells) {
+        r.removeAt(col).dispose();
+      }
+      _structureChanged();
+    }
+
+    /// Botão direito numa célula: inserir ou eliminar a linha / coluna dela.
+    Future<void> cellMenu(int r, int col, Offset at) async {
+      final overlay =
+          Overlay.of(context).context.findRenderObject()! as RenderBox;
+      final choice = await showMenu<String>(
+        context: context,
+        position: RelativeRect.fromRect(
+          at & const Size(1, 1),
+          Offset.zero & overlay.size,
+        ),
+        items: const [
+          PopupMenuItem(value: 'row-above', child: Text('Inserir linha acima')),
+          PopupMenuItem(
+            value: 'row-below',
+            child: Text('Inserir linha abaixo'),
+          ),
+          PopupMenuItem(value: 'row-delete', child: Text('Eliminar linha')),
+          PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'col-left',
+            child: Text('Inserir coluna à esquerda'),
+          ),
+          PopupMenuItem(
+            value: 'col-right',
+            child: Text('Inserir coluna à direita'),
+          ),
+          PopupMenuItem(value: 'col-delete', child: Text('Eliminar coluna')),
+        ],
+      );
+      switch (choice) {
+        case 'row-above':
+          insertRow(r);
+        case 'row-below':
+          insertRow(r + 1);
+        case 'row-delete':
+          deleteRow(r);
+        case 'col-left':
+          insertColumn(col);
+        case 'col-right':
+          insertColumn(col + 1);
+        case 'col-delete':
+          deleteColumn(col);
+      }
+    }
+
+    /// Escolher que linha ou coluna eliminar (útil no telemóvel).
+    Future<void> deleteDialog() async {
+      String label(String text, String fallback) =>
+          text.trim().isEmpty ? fallback : text.trim();
+      final choice = await showDialog<(bool, int)>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: const Text('Eliminar'),
+          children: [
+            for (var r = 0; r < b.cells.length; r++)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, (true, r)),
+                child: Text(
+                  'Linha ${r + 1}: ${label(b.cells[r].first.text, '(vazia)')}',
+                ),
+              ),
+            const Divider(),
+            for (var c = 0; c < b.columns; c++)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, (false, c)),
+                child: Text(
+                  'Coluna ${c + 1}: ${label(b.cells.first[c].text, '(sem título)')}',
+                ),
+              ),
+          ],
+        ),
+      );
+      if (choice == null) return;
+      choice.$1 ? deleteRow(choice.$2) : deleteColumn(choice.$2);
     }
 
     return Padding(
@@ -853,26 +1100,46 @@ class _PageEditorState extends State<_PageEditor> {
                         ? BoxDecoration(color: scheme.surfaceContainerHigh)
                         : null,
                     children: [
-                      for (final c in b.cells[r])
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: TextField(
-                            controller: c,
-                            maxLines: null,
-                            style: TextStyle(
-                              fontWeight: r == 0
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                            decoration:
-                                const InputDecoration.collapsed(
-                                  hintText: '',
-                                ).copyWith(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  isDense: true,
+                      for (var col = 0; col < b.cells[r].length; col++)
+                        // A célula ocupa a altura toda da linha, para o
+                        // botão direito funcionar em qualquer ponto dela.
+                        TableCell(
+                          verticalAlignment:
+                              TableCellVerticalAlignment.intrinsicHeight,
+                          child: Listener(
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: (e) {
+                              if (e.kind == PointerDeviceKind.mouse &&
+                                  e.buttons & kSecondaryMouseButton != 0) {
+                                cellMenu(r, col, e.position);
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: TextField(
+                                controller: b.cells[r][col],
+                                maxLines: null,
+                                // O botão direito abre o menu da tabela.
+                                contextMenuBuilder: null,
+                                style: TextStyle(
+                                  fontWeight: r == 0
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                 ),
+                                decoration:
+                                    const InputDecoration.collapsed(
+                                      hintText: '',
+                                    ).copyWith(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                      isDense: true,
+                                    ),
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -881,26 +1148,26 @@ class _PageEditorState extends State<_PageEditor> {
             ),
           ),
           Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton.icon(
-                onPressed: addRow,
+                onPressed: () => insertRow(b.cells.length),
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Linha'),
               ),
               TextButton.icon(
-                onPressed: addColumn,
+                onPressed: () => insertColumn(b.columns),
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Coluna'),
               ),
               TextButton.icon(
-                onPressed: removeRow,
+                onPressed: deleteDialog,
                 icon: const Icon(Icons.remove, size: 16),
-                label: const Text('Linha'),
+                label: const Text('Eliminar linha ou coluna…'),
               ),
-              TextButton.icon(
-                onPressed: removeColumn,
-                icon: const Icon(Icons.remove, size: 16),
-                label: const Text('Coluna'),
+              Text(
+                '  Botão direito numa célula para mais opções',
+                style: TextStyle(fontSize: 12, color: scheme.outline),
               ),
             ],
           ),

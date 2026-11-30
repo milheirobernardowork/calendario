@@ -324,14 +324,12 @@ class Store extends ChangeNotifier {
 
   // ------------------------------------------------------------ Workspace
 
-  /// Páginas, pela ordem das pastas e depois da posição.
+  /// Páginas, por pasta e por ordem alfabética.
   List<WorkPage> get pages =>
       _pages.values.where((p) => !p.isDeleted).toList()..sort(
         (a, b) => a.folder != b.folder
             ? a.folder.toLowerCase().compareTo(b.folder.toLowerCase())
-            : a.position != b.position
-            ? a.position - b.position
-            : a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+            : normalizeText(a.title).compareTo(normalizeText(b.title)),
       );
 
   WorkPage? pageById(String? id) {

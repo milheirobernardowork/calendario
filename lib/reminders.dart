@@ -9,7 +9,8 @@ import 'holidays.dart';
 import 'models.dart';
 import 'store.dart';
 
-/// Lembretes 15 minutos antes de cada evento com hora.
+/// Lembretes: 30 e 15 minutos antes de cada evento com hora, e às 9h30 e
+/// 21h30 dos dias com tarefas.
 ///
 /// São agendados no sistema (Android / Windows), por isso aparecem mesmo
 /// com a app fechada. Sempre que os dados mudam, refaz-se a lista para os
@@ -22,9 +23,13 @@ class Reminders {
   Timer? _debounce;
   var _exact = false;
 
-  static const _lead = Duration(minutes: 15);
+  /// Avisos antes de cada evento.
+  static const _leads = [Duration(minutes: 30), Duration(minutes: 15)];
+
+  /// Horas dos avisos das tarefas do dia.
+  static const _taskTimes = [(9, 30), (21, 30)];
   static const _horizon = 30; // dias
-  static const _max = 150; // o Android aceita até 500 alarmes por app
+  static const _max = 300; // o Android aceita até 500 alarmes por app
 
   static bool get supported =>
       !kIsWeb && (Platform.isAndroid || Platform.isWindows);
@@ -62,46 +67,81 @@ class Reminders {
     _debounce = Timer(const Duration(seconds: 2), _reschedule);
   }
 
+  /// Lembretes a agendar: 30 e 15 minutos antes de cada evento com hora,
+  /// e às 9h30 e 21h30 dos dias com tarefas por fazer.
+  @visibleForTesting
+  List<({DateTime at, String title, String body, String channel})> plan(
+    DateTime now,
+  ) {
+    final today = dateOnly(now);
+    final out = <({DateTime at, String title, String body, String channel})>[];
+    String hm(DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}:'
+        '${t.minute.toString().padLeft(2, '0')}';
+    for (var i = 0; i < _horizon; i++) {
+      final day = DateTime(today.year, today.month, today.day + i);
+      for (final e in store.eventsOn(day)) {
+        if (e.allDay || e.isHoliday || !e.startsOn(day)) continue;
+        final start = DateTime(
+          day.year,
+          day.month,
+          day.day,
+          e.start.hour,
+          e.start.minute,
+        );
+        for (final lead in _leads) {
+          final at = start.subtract(lead);
+          if (at.isAfter(now)) {
+            out.add((
+              at: at,
+              title: e.title,
+              body: 'Começa daqui a ${lead.inMinutes} minutos, às ${hm(start)}',
+              channel: 'events',
+            ));
+          }
+        }
+      }
+      // Tarefas do dia: um resumo de manhã e outro à noite.
+      final tasks = store.tasksOn(day);
+      if (tasks.isNotEmpty) {
+        final names = tasks.map((t) => t.title).join(', ');
+        final title = tasks.length == 1
+            ? 'Tarefa para hoje'
+            : '${tasks.length} tarefas para hoje';
+        for (final (h, m) in _taskTimes) {
+          final at = DateTime(day.year, day.month, day.day, h, m);
+          if (at.isAfter(now)) {
+            out.add((at: at, title: title, body: names, channel: 'tasks'));
+          }
+        }
+      }
+    }
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
+  }
+
   Future<void> _reschedule() async {
     try {
       await _plugin.cancelAll();
-      final now = DateTime.now();
-      final today = dateOnly(now);
-      final due = <({DateTime at, DateTime start, Event event})>[];
-      for (var i = 0; i < _horizon; i++) {
-        final day = DateTime(today.year, today.month, today.day + i);
-        for (final e in store.eventsOn(day)) {
-          if (e.allDay || e.isHoliday || !e.startsOn(day)) continue;
-          final start = DateTime(
-            day.year,
-            day.month,
-            day.day,
-            e.start.hour,
-            e.start.minute,
-          );
-          final at = start.subtract(_lead);
-          if (at.isAfter(now)) due.add((at: at, start: start, event: e));
-        }
-      }
-      due.sort((a, b) => a.at.compareTo(b.at));
       var id = 0;
-      for (final r in due.take(_max)) {
-        final hh = r.start.hour.toString().padLeft(2, '0');
-        final mm = r.start.minute.toString().padLeft(2, '0');
+      for (final r in plan(DateTime.now()).take(_max)) {
+        final tasks = r.channel == 'tasks';
         await _plugin.zonedSchedule(
           id: id++,
-          title: r.event.title,
-          body: 'Começa daqui a 15 minutos, às $hh:$mm',
+          title: r.title,
+          body: r.body,
           scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
-              'lembretes',
-              'Lembretes de eventos',
-              channelDescription: '15 minutos antes de cada evento',
+              tasks ? 'tarefas' : 'lembretes',
+              tasks ? 'Tarefas do dia' : 'Lembretes de eventos',
+              channelDescription: tasks
+                  ? 'Às 9h30 e às 21h30, as tarefas desse dia'
+                  : '30 e 15 minutos antes de cada evento',
               importance: Importance.high,
               priority: Priority.high,
             ),
-            windows: WindowsNotificationDetails(),
+            windows: const WindowsNotificationDetails(),
           ),
           androidScheduleMode: _exact
               ? AndroidScheduleMode.exactAllowWhileIdle

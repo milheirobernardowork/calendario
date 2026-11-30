@@ -149,9 +149,9 @@ class _CalendarPageState extends State<CalendarPage> {
   static const _monthLabelHeight = 34.0;
 
   /// A semana tem um dia 1? Então leva por cima o nome do mês.
-  static bool _startsMonth(DateTime week) => [
-    for (var i = 0; i < 7; i++) DateTime(week.year, week.month, week.day + i),
-  ].any((d) => d.day == 1);
+  /// Primeira semana de um mês (pela maioria dos dias): leva por cima o
+  /// nome do mês.
+  static bool _startsMonth(DateTime week) => _thursday(week).day <= 7;
 
   double _phoneWeekHeight(DateTime week) {
     final rows = _layoutWeek(week).rows;
@@ -225,7 +225,7 @@ class _CalendarPageState extends State<CalendarPage> {
       true,
     );
     if (!_startsMonth(week)) return row;
-    final first = layout.days.firstWhere((d) => d.day == 1);
+    final first = layout.days[3]; // quinta-feira: o mês da semana
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -334,23 +334,46 @@ class _CalendarPageState extends State<CalendarPage> {
   static DateTime _monday(DateTime d) =>
       DateTime(d.year, d.month, d.day - (d.weekday - 1));
 
-  /// Primeiro dia (segunda-feira) de cada semana à vista.
+  /// Quinta-feira da semana de [d]: a semana pertence ao mês onde estão a
+  /// maioria dos seus dias, que é o mês da quinta-feira.
+  static DateTime _thursday(DateTime d) {
+    final m = _monday(d);
+    return DateTime(m.year, m.month, m.day + 3);
+  }
+
+  /// Mês à vista: o da semana de [_focused], pela maioria dos dias.
+  DateTime get _month {
+    final t = _thursday(_focused);
+    return DateTime(t.year, t.month);
+  }
+
+  /// Segunda-feira da primeira semana do mês (pela maioria dos dias).
+  static DateTime _firstWeekOf(int year, int month) {
+    final w = _monday(DateTime(year, month));
+    return _thursday(w).month == month
+        ? w
+        : DateTime(w.year, w.month, w.day + 7);
+  }
+
+  /// Primeiro dia (segunda-feira) de cada semana à vista. Uma semana que
+  /// tem a maioria dos dias no mês seguinte já é desse mês.
   List<DateTime> get _weeks {
     if (_weekView) return [_monday(_focused)];
-    final last = DateTime(_focused.year, _focused.month + 1, 0);
+    final month = _month;
+    var w = _monday(month);
+    if (_thursday(w).month != month.month) {
+      w = DateTime(w.year, w.month, w.day + 7);
+    }
     final weeks = <DateTime>[];
-    for (
-      var w = _monday(DateTime(_focused.year, _focused.month));
-      !w.isAfter(last);
-      w = DateTime(w.year, w.month, w.day + 7)
-    ) {
+    while (_thursday(w).month == month.month) {
       weeks.add(w);
+      w = DateTime(w.year, w.month, w.day + 7);
     }
     return weeks;
   }
 
   String get _title {
-    if (!_weekView) return fmtMonth(_focused);
+    if (!_weekView) return fmtMonth(_month);
     final first = _monday(_focused);
     final last = DateTime(first.year, first.month, first.day + 6);
     return '${fmtDateShort(first)} – ${fmtDateShort(last)} ${last.year}';
@@ -359,7 +382,8 @@ class _CalendarPageState extends State<CalendarPage> {
   void _step(int dir) => setState(() {
     _focused = _weekView
         ? DateTime(_focused.year, _focused.month, _focused.day + 7 * dir)
-        : DateTime(_focused.year, _focused.month + dir);
+        // Meio do mês: pertence sempre a esse mês.
+        : DateTime(_month.year, _month.month + dir, 15);
   });
 
   void _select(DateTime day) {
@@ -412,8 +436,8 @@ class _CalendarPageState extends State<CalendarPage> {
 
   /// Vai para o mês [month] do ano [year] (dia 1).
   void _jumpTo(int year, int month) => _continuous
-      ? _anchorTo(DateTime(year, month))
-      : setState(() => _focused = DateTime(year, month));
+      ? _anchorTo(_firstWeekOf(year, month))
+      : setState(() => _focused = DateTime(year, month, 15));
 
   static const _monthNames = [
     'janeiro',
@@ -433,13 +457,13 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget _monthButton(BuildContext context) {
     return PopupMenuButton<int>(
       tooltip: 'Escolher o mês',
-      initialValue: _focused.month,
-      onSelected: (m) => _jumpTo(_focused.year, m),
+      initialValue: _month.month,
+      onSelected: (m) => _jumpTo(_month.year, m),
       itemBuilder: (context) => [
         for (var m = 1; m <= 12; m++)
           PopupMenuItem(value: m, height: 40, child: Text(_monthNames[m - 1])),
       ],
-      child: _dropLabel(context, _monthNames[_focused.month - 1]),
+      child: _dropLabel(context, _monthNames[_month.month - 1]),
     );
   }
 
@@ -458,7 +482,7 @@ class _CalendarPageState extends State<CalendarPage> {
               child: YearPicker(
                 firstDate: DateTime(2000),
                 lastDate: DateTime(2100),
-                selectedDate: _focused,
+                selectedDate: _month,
                 onChanged: (d) => Navigator.pop(dialog, d.year),
               ),
             ),
@@ -470,11 +494,11 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ),
         );
-        if (year != null) _jumpTo(year, _focused.month);
+        if (year != null) _jumpTo(year, _month.month);
       },
       child: Tooltip(
         message: 'Escolher o ano',
-        child: _dropLabel(context, '${_focused.year}'),
+        child: _dropLabel(context, '${_month.year}'),
       ),
     );
   }
@@ -604,8 +628,14 @@ class _CalendarPageState extends State<CalendarPage> {
     if (fill != null && total > fill) {
       // Nem assim cabe: encolher as semanas que já passaram, mantendo a
       // atual e as seguintes completas. Os eventos escondidos ficam "+N".
+      // A semana atual e a anterior ficam sempre completas.
       final thisWeek = _monday(today);
-      final past = weeks.where((w) => w.isBefore(thisWeek)).toList();
+      final lastWeek = DateTime(
+        thisWeek.year,
+        thisWeek.month,
+        thisWeek.day - 7,
+      );
+      final past = weeks.where((w) => w.isBefore(lastWeek)).toList();
       const floor = _cellChrome + EventChipBox.extent;
       double pastTotal(double cap) =>
           past.fold(0.0, (a, w) => a + (needed[w]! < cap ? needed[w]! : cap));
@@ -785,7 +815,9 @@ class _CalendarPageState extends State<CalendarPage> {
     final hidden = total - shownTotal + hiddenBars;
     final selected = day == widget.selectedDay;
     final isToday = day == today;
-    final outside = !_continuous && !_weekView && day.month != _focused.month;
+    // Dias de outro mês ficam esbatidos (menos o de hoje).
+    final outside =
+        !_continuous && !_weekView && day.month != _month.month && day != today;
 
     // Aceita eventos (mover/copiar) e tarefas (mudam de data).
     return DragTarget<Object>(

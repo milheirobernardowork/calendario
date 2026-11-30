@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
+import 'package:agenda/reminders.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
@@ -82,6 +83,7 @@ void main() {
   backupTests();
   doneTaskTests();
   taskLinkTests();
+  reminderTests();
   test('alterações propagam-se entre dispositivos', () async {
     final server = FakeRemote();
     final pc = await device(server);
@@ -618,5 +620,38 @@ void taskLinkTests() {
     s.deleteTask(t);
     expect(s.tasksOn(DateTime(2026, 12, 2)), isEmpty);
     expect(taskSections(s.tasks, today).every((x) => x.$2.isEmpty), isTrue);
+  });
+}
+
+void reminderTests() {
+  test('lembretes: 30 e 15 min antes; tarefas às 9h30 e 21h30', () async {
+    final s = await device(null);
+    final now = DateTime(2026, 11, 30, 8);
+    s.saveEvent(
+      Event(
+        id: newId(),
+        title: 'Reunião',
+        start: DateTime(2026, 12, 1, 10),
+        end: DateTime(2026, 12, 1, 11),
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    s.saveTask(
+      Task(
+        id: newId(),
+        title: 'Pagar seguro',
+        due: DateTime(2026, 12, 1),
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    final p = Reminders(s).plan(now);
+    final times = [for (final r in p) r.at];
+    expect(times, [
+      DateTime(2026, 12, 1, 9, 30), // tarefas de manhã
+      DateTime(2026, 12, 1, 9, 30), // 30 min antes da reunião
+      DateTime(2026, 12, 1, 9, 45), // 15 min antes
+      DateTime(2026, 12, 1, 21, 30), // tarefas à noite
+    ]);
+    expect(p.where((r) => r.channel == 'tasks').first.body, 'Pagar seguro');
   });
 }
