@@ -196,6 +196,19 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
+            // Quando foi criada (discreto).
+            if (widget.task != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  fmtCreated(widget.task!.createdAt, feminine: true),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

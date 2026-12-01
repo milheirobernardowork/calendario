@@ -222,6 +222,7 @@ class Event extends Record {
     this.color = 0,
     this.recurrence,
     this.category,
+    this.createdAt,
     required super.updatedAt,
     super.deletedAt,
     super.dirty,
@@ -229,6 +230,9 @@ class Event extends Record {
 
   String title;
   String notes;
+
+  /// Quando foi criado (`null` nos eventos anteriores a esta informação).
+  final DateTime? createdAt;
 
   /// Hora local. Em eventos de dia inteiro: meia-noite do primeiro dia.
   DateTime start;
@@ -301,6 +305,7 @@ class Event extends Record {
       allDay: allDay,
       color: color,
       category: category,
+      createdAt: DateTime.now().toUtc(),
       updatedAt: DateTime.now().toUtc(),
     );
   }
@@ -350,6 +355,9 @@ class Event extends Record {
               Map<String, dynamic>.from(j['recurrence'] as Map),
             ),
       category: j['category'] as String?,
+      createdAt: j['created_at'] == null
+          ? null
+          : DateTime.parse(j['created_at'] as String).toUtc(),
       updatedAt: DateTime.parse(j['updated_at'] as String).toUtc(),
       deletedAt: j['deleted_at'] == null
           ? null
@@ -369,6 +377,7 @@ class Event extends Record {
     'color': color,
     'recurrence': recurrence?.toJson(),
     'category': category,
+    'created_at': createdAt?.toIso8601String(),
     'updated_at': updatedAt.toIso8601String(),
     'deleted_at': deletedAt?.toIso8601String(),
   };

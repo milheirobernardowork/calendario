@@ -413,6 +413,7 @@ class Store extends ChangeNotifier {
         color: e.color,
         recurrence: copy ? null : e.recurrence?.shifted(days),
         category: e.category,
+        createdAt: copy ? DateTime.now().toUtc() : e.createdAt,
         updatedAt: e.updatedAt,
       ),
     );

@@ -57,6 +57,15 @@ String fmtMonth(DateTime d) =>
     _cap(DateFormat("MMMM 'de' y", locale).format(d));
 String fmtWeekday(DateTime d) =>
     DateFormat.E(locale).format(d).substring(0, 3).toLowerCase();
+
+/// "Criado a 01/12/2026 às 14:32" (hora local).
+String fmtCreated(DateTime when, {bool feminine = false}) {
+  final d = when.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${feminine ? 'Criada' : 'Criado'} a ${two(d.day)}/${two(d.month)}/'
+      '${d.year} às ${two(d.hour)}:${two(d.minute)}';
+}
+
 String fmtDayLong(DateTime d) =>
     _cap(DateFormat("EEEE, d 'de' MMMM", locale).format(d));
 

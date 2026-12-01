@@ -45,9 +45,19 @@ class SupabaseRemote implements Remote {
   @override
   Future<void> upsert(String table, List<Map<String, dynamic>> rows) async {
     final uid = client.auth.currentUser!.id;
-    await client.from(table).upsert([
+    final data = [
       for (final r in rows) {...r, 'user_id': uid},
-    ]);
+    ];
+    try {
+      await client.from(table).upsert(data);
+    } on PostgrestException catch (e) {
+      // A coluna da data de criação ainda não existe no servidor (falta o
+      // SQL): envia sem ela, para o resto sincronizar na mesma.
+      if (!e.message.contains('created_at')) rethrow;
+      await client.from(table).upsert([
+        for (final r in data) {...r}..remove('created_at'),
+      ]);
+    }
   }
 
   @override

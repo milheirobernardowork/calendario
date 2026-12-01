@@ -356,6 +356,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
     ];
   }
 
+  late final DateTime _createdNow = DateTime.now().toUtc();
+
   /// O evento tal como está no formulário.
   Event get _draft {
     final title = _title.text.trim();
@@ -369,6 +371,10 @@ class _EventEditScreenState extends State<EventEditScreen> {
       color: _color,
       recurrence: _recurrence,
       category: _category,
+      // Evento novo (ou ocorrência tirada da série): criado agora.
+      createdAt: _instanceMode || widget.event == null
+          ? _createdNow
+          : widget.event!.createdAt,
       updatedAt: DateTime.now().toUtc(),
     );
   }
@@ -569,6 +575,16 @@ class _EventEditScreenState extends State<EventEditScreen> {
               border: OutlineInputBorder(),
             ),
           ),
+          // Quando foi criado (discreto, só se for conhecido).
+          if (widget.event?.createdAt != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                fmtCreated(widget.event!.createdAt!),
+                textAlign: TextAlign.right,
+                style: TextStyle(fontSize: 11, color: scheme.outline),
+              ),
+            ),
         ],
       ),
     );
