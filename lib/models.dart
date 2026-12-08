@@ -613,6 +613,12 @@ enum BodyMetric {
     _ => 0,
   };
 
+  /// Medidas que aparecem nas pesagens (as calorias já não).
+  static final shown = [
+    for (final m in values)
+      if (m != calories) m,
+  ];
+
   static BodyMetric? byName(String? n) {
     for (final m in values) {
       if (m.name == n) return m;

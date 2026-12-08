@@ -1037,7 +1037,10 @@ class _GoalEditScreenState extends State<GoalEditScreen> {
                     value: null,
                     child: Text('Pelos passos (ou à mão)'),
                   ),
-                  for (final m in BodyMetric.values)
+                  for (final m in [
+                    ...BodyMetric.shown,
+                    if (_g.metric == BodyMetric.calories) BodyMetric.calories,
+                  ])
                     DropdownMenuItem(
                       value: m,
                       child: Text('Registo do corpo: ${m.label} (${m.unit})'),

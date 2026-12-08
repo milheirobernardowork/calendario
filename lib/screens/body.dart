@@ -125,7 +125,7 @@ class _BodyDashboardState extends State<BodyDashboard> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            for (final m in BodyMetric.values)
+            for (final m in BodyMetric.shown)
               _MetricCard(
                 stats: MetricStats(m, logs),
                 selected: m == _metric,
@@ -340,7 +340,7 @@ class _SummaryTable extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final m in BodyMetric.values)
+        for (final m in BodyMetric.shown)
           if (!MetricStats(m, logs).isEmpty)
             () {
               final s = MetricStats(m, logs);
@@ -422,7 +422,7 @@ class _SummaryTable extends StatelessWidget {
                 cell(h, bold: true, color: scheme.onSurfaceVariant),
             ],
           ),
-          for (final m in BodyMetric.values)
+          for (final m in BodyMetric.shown)
             () {
               final s = MetricStats(m, logs);
               final d1 = s.latest != null && s.previous != null
@@ -497,7 +497,7 @@ class _History extends StatelessWidget {
               ),
               subtitle: Text(
                 [
-                  for (final m in BodyMetric.values)
+                  for (final m in BodyMetric.shown)
                     if (b.value(m) != null)
                       '${m.label} ${fmtNum(b.value(m)!, m.decimals)}'
                           '${m.unit == '%' ? '%' : ' ${m.unit}'}',
@@ -544,7 +544,7 @@ class _History extends StatelessWidget {
           TableRow(
             children: [
               cell('Data', bold: true, color: scheme.onSurfaceVariant),
-              for (final m in BodyMetric.values)
+              for (final m in BodyMetric.shown)
                 cell(m.label, bold: true, color: scheme.onSurfaceVariant),
               cell('Notas', bold: true, color: scheme.onSurfaceVariant),
               const SizedBox(),
@@ -557,7 +557,7 @@ class _History extends StatelessWidget {
                   onTap: () => editBodyLog(context, store, log: b),
                   child: cell('${fmtDateShort(b.day)} ${b.day.year}'),
                 ),
-                for (final m in BodyMetric.values)
+                for (final m in BodyMetric.shown)
                   InkWell(
                     onTap: () => editBodyLog(context, store, log: b),
                     child: cell(
@@ -599,14 +599,8 @@ Future<void> editBodyLog(
   BodyLog? log,
 }) async {
   var day = log?.day ?? dateOnly(DateTime.now());
-  final measured = [
-    for (final m in BodyMetric.values)
-      if (m != BodyMetric.calories) m,
-  ];
-  // Calorias à mão só se o dia não tiver refeições na calculadora.
-  final manualCalories = log == null || log.meals.isEmpty;
   final fields = {
-    for (final m in [...measured, if (manualCalories) BodyMetric.calories])
+    for (final m in BodyMetric.shown)
       m: TextEditingController(
         text: log?.values[m] == null ? '' : fmtNum(log!.values[m]!, 2),
       ),
