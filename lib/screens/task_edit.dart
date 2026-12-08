@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'tasks.dart' show completeTask;
 
 Future<void> openTaskEditor(
   BuildContext context,
@@ -34,7 +35,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
   late final _notes = TextEditingController(text: widget.task?.notes ?? '');
   late DateTime? _due = widget.task != null ? widget.task!.due : widget.due;
   late int _priority = widget.task?.priority ?? 0;
-  late bool _done = widget.task?.done ?? false;
+  late final bool _done = widget.task?.done ?? false;
   late bool _active = widget.task?.active ?? false;
   late bool _future = widget.task?.future ?? false;
 
@@ -65,12 +66,6 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
 
   void _save() {
     if (!_valid) return;
-    // Marcar como concluída elimina a tarefa.
-    if (_done && widget.task != null) {
-      widget.store.deleteTask(widget.task!);
-      Navigator.pop(context);
-      return;
-    }
     widget.store.saveTask(
       Task(
         id: widget.task?.id ?? newId(),
@@ -88,10 +83,12 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
     Navigator.pop(context);
   }
 
-  Future<void> _delete() async {
-    if (!await confirmDelete(context, 'tarefa')) return;
-    widget.store.deleteTask(widget.task!);
-    if (mounted) Navigator.pop(context);
+  /// Concluir = sai da lista (é o mesmo que eliminar, com "Anular").
+  Future<void> _complete() async {
+    final nav = Navigator.of(context);
+    final before = widget.store.tasks.length;
+    await completeTask(context, widget.store, widget.task!);
+    if (widget.store.tasks.length < before) nav.pop();
   }
 
   @override
@@ -101,10 +98,13 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
         title: Text(widget.task == null ? 'Nova tarefa' : 'Editar tarefa'),
         actions: [
           if (widget.task != null)
-            IconButton(
-              tooltip: 'Eliminar',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text('Concluir'),
+                onPressed: _complete,
+              ),
             ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -128,13 +128,6 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
               onSubmitted: (_) => _save(),
             ),
             const SizedBox(height: 8),
-            if (widget.task != null)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Concluída'),
-                value: _done,
-                onChanged: (v) => setState(() => _done = v),
-              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.bolt),

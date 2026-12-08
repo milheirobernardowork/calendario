@@ -476,6 +476,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
           ),
           const SizedBox(height: 16),
           _titleField(context),
+          const SizedBox(height: 8),
+          _emojiRow(context),
           const SizedBox(height: 12),
           if (_occurrence != null) ...[
             SegmentedButton<bool>(
@@ -521,42 +523,31 @@ class _EventEditScreenState extends State<EventEditScreen> {
           const SizedBox(height: 8),
           if (!_instanceMode) ..._repeatSection(context),
           const SizedBox(height: 20),
+          // As cores por grupos (Pessoal, Trabalho, Desporto).
           Wrap(
-            spacing: 12,
-            runSpacing: 12,
+            spacing: 28,
+            runSpacing: 14,
             children: [
-              for (final i in pickableColors)
-                Tooltip(
-                  message: eventColorNames[i],
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => setState(() {
-                      _color = i;
-                      // Roxo = aniversário: num evento novo, repete todos os anos.
-                      if (i == 4 && widget.event == null && !_repeat) {
-                        _repeat = true;
-                        _unit = 'year';
-                      }
-                    }),
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: eventColors[i],
-                        shape: BoxShape.circle,
-                        border: _color == i
-                            ? Border.all(color: scheme.onSurface, width: 3)
-                            : null,
+              for (final (group, colors) in colorGroups)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      group,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.outline,
                       ),
-                      child: _color == i
-                          ? Icon(
-                              Icons.check,
-                              size: 24,
-                              color: onColor(eventColors[i]),
-                            )
-                          : null,
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [for (final i in colors) _colorDot(i, scheme)],
+                    ),
+                  ],
                 ),
             ],
           ),
@@ -599,6 +590,78 @@ class _EventEditScreenState extends State<EventEditScreen> {
   }
 
   /// Título com sugestões dos nomes de eventos recentes.
+  Widget _colorDot(int i, ColorScheme scheme) => Tooltip(
+    message: eventColorNames[i],
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: () => setState(() {
+        _color = i;
+        // Aniversário: num evento novo, repete todos os anos.
+        if (i == 4 && widget.event == null && !_repeat) {
+          _repeat = true;
+          _unit = 'year';
+        }
+      }),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: eventColors[i],
+          shape: BoxShape.circle,
+          border: _color == i
+              ? Border.all(color: scheme.onSurface, width: 3)
+              : null,
+        ),
+        child: _color == i
+            ? Icon(Icons.check, size: 24, color: onColor(eventColors[i]))
+            : null,
+      ),
+    ),
+  );
+
+  /// Emojis para pôr no fim do nome: primeiro os da categoria escolhida.
+  Widget _emojiRow(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final title = _title.text.trimRight();
+    final current = trailingEmoji(title);
+    final list = [
+      ...?categoryEmojis[_color],
+      for (final e in eventEmojis)
+        if (!(categoryEmojis[_color]?.contains(e) ?? false)) e,
+    ];
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          Center(
+            child: Text(
+              'Emoji  ',
+              style: TextStyle(fontSize: 12, color: scheme.outline),
+            ),
+          ),
+          for (final e in list)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ChoiceChip(
+                label: Text(e, style: const TextStyle(fontSize: 18)),
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+                selected: current == e,
+                onSelected: (_) {
+                  final t = withTrailingEmoji(title, current == e ? null : e);
+                  _title.value = TextEditingValue(
+                    text: t,
+                    selection: TextSelection.collapsed(offset: t.length),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _titleField(BuildContext context) {
     final theme = Theme.of(context);
     return RawAutocomplete<Event>(

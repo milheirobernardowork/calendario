@@ -184,6 +184,7 @@ class TaskTile extends StatelessWidget {
           ? const EdgeInsets.only(left: 2, right: 6)
           : null,
       leading: Checkbox(
+        semanticLabel: 'Concluir',
         value: task.done,
         shape: const CircleBorder(),
         side: flag == null ? null : BorderSide(color: flag, width: 2),
@@ -211,7 +212,8 @@ class TaskTile extends StatelessWidget {
     );
   }
 
-  /// Prioridade e botões Futura / Ativa / Eliminar.
+  /// Prioridade e botões Futura / Ativa. (Concluir e eliminar são a mesma
+  /// coisa: é a bola à esquerda.)
   Widget _buttons(BuildContext context, ColorScheme scheme, Color? flag) {
     final row = Row(
       mainAxisSize: MainAxisSize.min,
@@ -234,27 +236,6 @@ class TaskTile extends StatelessWidget {
           icon: Icon(Icons.bolt_outlined, color: scheme.outline),
           selectedIcon: const Icon(Icons.bolt, color: Color(0xFFF2A100)),
           onPressed: () => store.toggleActive(task),
-        ),
-        IconButton(
-          tooltip: 'Eliminar',
-          icon: Icon(Icons.delete_outline, color: scheme.outline),
-          onPressed: () {
-            store.deleteTask(task);
-            final messenger = ScaffoldMessenger.of(context);
-            messenger.hideCurrentSnackBar();
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text('"${task.title}" eliminada'),
-                // Desaparece sozinha ao fim de 4 s (e tem o X para fechar já).
-                persist: false,
-                duration: const Duration(seconds: 4),
-                action: SnackBarAction(
-                  label: 'Anular',
-                  onPressed: () => store.restoreTask(task),
-                ),
-              ),
-            );
-          },
         ),
       ],
     );
@@ -335,7 +316,10 @@ Future<void> completeTask(BuildContext context, Store store, Task task) async {
     context: context,
     builder: (dialog) => AlertDialog(
       title: const Text('Concluir tarefa?'),
-      content: Text('"${task.title}" fica concluída e sai da lista.'),
+      content: Text(
+        '"${task.title}" fica concluída e sai da lista '
+        '(durante uns segundos ainda dá para anular).',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialog, false),

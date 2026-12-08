@@ -64,7 +64,7 @@ String _ymd(DateTime d) =>
 
 /// Cores (índices de `eventColors`) que já não se escolhem, e para onde
 /// passam os eventos e páginas que as tinham (ver `Store.migrateColors`).
-const retiredColors = {1: 12, 8: 7, 10: 7, 11: 4};
+const retiredColors = {1: 12, 10: 7, 11: 4};
 
 /// Índices das cores por categoria (os usados nas migrações).
 const colorBike = 6, colorIps = 13, colorPhd = 14;
@@ -729,7 +729,7 @@ class Goal extends Record {
     this.progress = 0,
     this.done = false,
     this.doneAt,
-    this.color = 7,
+    this.color = 8,
     List<Map<String, dynamic>>? steps,
     this.metric,
     this.target,
@@ -798,7 +798,7 @@ class Goal extends Record {
       progress: (j['progress'] as num?)?.toInt() ?? 0,
       done: j['done'] as bool? ?? false,
       doneAt: _utc(j['done_at']),
-      color: (j['color'] as num?)?.toInt() ?? 7,
+      color: (j['color'] as num?)?.toInt() ?? 8,
       steps: [
         for (final s in (j['steps'] as List? ?? const []))
           Map<String, dynamic>.from(s as Map),

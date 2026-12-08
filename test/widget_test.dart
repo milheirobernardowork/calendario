@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
 import 'package:agenda/reminders.dart';
+import 'package:agenda/screens/common.dart'
+    show trailingEmoji, withTrailingEmoji;
 import 'package:agenda/settings.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
@@ -87,6 +89,13 @@ void main() {
   reminderTests();
   colorMigrationTests();
   goalTests();
+  test('emoji no fim do nome', () {
+    expect(withTrailingEmoji('Ginásio', '💪'), 'Ginásio 💪');
+    expect(withTrailingEmoji('Ginásio 💪', '🦵'), 'Ginásio 🦵');
+    expect(withTrailingEmoji('Ginásio 💪', null), 'Ginásio');
+    expect(trailingEmoji('Jantar Nena ❤️'), '❤️');
+    expect(trailingEmoji('ATEC'), isNull);
+  });
   test('alterações propagam-se entre dispositivos', () async {
     final server = FakeRemote();
     final pc = await device(server);
@@ -711,14 +720,14 @@ void colorMigrationTests() {
       ev(7, 'CSN PhD FCT'), // → PhD
       ev(7, 'CSNena'), // fica
       ev(10, 'Bike 🚴'), // → Bike
-      ev(8, 'GTA 6'), // verde escuro → eventos meus
+      ev(8, 'GTA 6'), // verde escuro: Outros (fica)
       ev(11, 'Algo'), // amarelo → aniversários
     ];
     for (final e in events) {
       s.saveEvent(e);
     }
     s.migrateColors(byTitle: true);
-    expect([for (final e in events) e.color], [12, 3, 13, 14, 7, 6, 7, 4]);
+    expect([for (final e in events) e.color], [12, 3, 13, 14, 7, 6, 8, 4]);
   });
 }
 

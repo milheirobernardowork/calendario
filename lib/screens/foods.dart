@@ -56,6 +56,9 @@ class FoodList extends StatefulWidget {
 
 class _FoodListState extends State<FoodList> {
   _Col _sort = _Col.name;
+
+  /// Grupo escolhido nos botões (`null` = todos).
+  String? _group;
   bool _asc = true;
   final _search = TextEditingController();
 
@@ -202,11 +205,46 @@ class _FoodListState extends State<FoodList> {
         return _asc ? c : -c;
       });
     }
-    final names = groups.keys.toList()
-      ..sort((a, b) {
-        if (a.isEmpty != b.isEmpty) return a.isEmpty ? 1 : -1;
-        return normalizeText(a).compareTo(normalizeText(b));
-      });
+    int byName(String a, String b) {
+      if (a.isEmpty != b.isEmpty) return a.isEmpty ? 1 : -1;
+      return normalizeText(a).compareTo(normalizeText(b));
+    }
+
+    // Botões dos grupos (todos os que existem, mesmo sem resultados da
+    // pesquisa).
+    final allGroups = {for (final f in store.foods) f.category.trim()}.toList()
+      ..sort(byName);
+    if (_group != null && !allGroups.contains(_group)) _group = null;
+    final names = [
+      for (final g in groups.keys.toList()..sort(byName))
+        if (_group == null || g == _group) g,
+    ];
+    final groupButtons = allGroups.length < 2
+        ? const SizedBox()
+        : Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text('Todos (${store.foods.length})'),
+                  selected: _group == null,
+                  onSelected: (_) => setState(() => _group = null),
+                ),
+                for (final g in allGroups)
+                  ChoiceChip(
+                    label: Text(
+                      '${g.isEmpty ? 'Sem grupo' : g} '
+                      '(${store.foods.where((f) => f.category.trim() == g).length})',
+                    ),
+                    selected: _group == g,
+                    onSelected: (_) =>
+                        setState(() => _group = _group == g ? null : g),
+                  ),
+              ],
+            ),
+          );
 
     String n(double? v) => v == null
         ? ''
@@ -355,6 +393,7 @@ class _FoodListState extends State<FoodList> {
               ],
             ],
           ),
+          groupButtons,
           const SizedBox(height: 8),
           if (store.foods.isNotEmpty && MediaQuery.sizeOf(context).width < 600)
             _phoneList(context, names, groups, n)

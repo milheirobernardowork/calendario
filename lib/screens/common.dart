@@ -10,21 +10,21 @@ const locale = 'pt_PT';
 /// Uma cor por categoria. O índice é o que fica gravado no evento:
 /// acrescentar sempre no fim e nunca reaproveitar um índice retirado.
 const eventColors = <Color>[
-  Color(0xFFF57C00), // 0 Corridas (laranja)
+  Color(0xFFA33FC2), // 0 Corridas (desporto: roxo-magenta)
   Color(0xFF2E9E6B), // 1 (retirada: verde)
-  Color(0xFF6C4FD1), // 2 BHOUT (roxo da marca)
-  Color(0xFF009FE3), // 3 ATEC (azul da marca)
-  Color(0xFFF2B600), // 4 Aniversários (dourado)
-  Color(0xFF5C6B7A), // 5 Ginásio (cinzento)
-  Color(0xFF7CB342), // 6 Bike (verde lima)
+  Color(0xFF6C4FD1), // 2 BHOUT (desporto: roxo da marca)
+  Color(0xFF009FE3), // 3 ATEC (trabalho: azul da marca)
+  Color(0xFFF57C00), // 4 Aniversários (laranja)
+  Color(0xFF3F2B96), // 5 Ginásio (desporto: índigo)
+  Color(0xFF9B87E8), // 6 Bike (desporto: violeta claro)
   Color(0xFFE53935), // 7 Eventos meus (vermelho)
-  Color(0xFF0B8043), // 8 (retirada: verde escuro)
+  Color(0xFF0B8043), // 8 Outros (verde escuro, a predefinida)
   Color(0xFFC9BEF0), // 9 Férias e feriados (lilás)
   Color(0xFFE4007C), // 10 (retirada: fúcsia)
   Color(0xFFFFC400), // 11 (retirada: amarelo)
-  Color(0xFF7B1E3A), // 12 Nena (bordeaux)
-  Color(0xFF00796B), // 13 UNIPS / IPS (turquesa escuro)
-  Color(0xFF0B2E6F), // 14 PhD / FCT NOVA (azul-marinho)
+  Color(0xFFA3324F), // 12 Nena (bordeaux)
+  Color(0xFF1E5BC6), // 13 UNIPS / IPS (trabalho: azul)
+  Color(0xFF0B2E6F), // 14 PhD / FCT NOVA (trabalho: azul-marinho)
 ];
 
 /// Nome da categoria de cada cor (aparece ao escolher a cor).
@@ -37,7 +37,7 @@ const eventColorNames = [
   'Ginásio',
   'Bike',
   'Eventos meus (jantares, consultas)',
-  'Verde escuro',
+  'Outros',
   'Férias e feriados',
   'Fúcsia',
   'Amarelo',
@@ -46,14 +46,22 @@ const eventColorNames = [
   'PhD / FCT NOVA',
 ];
 
-/// Cor de um evento novo (nas Definições; por omissão "Eventos meus").
+/// Grupos de cores: cada grupo é uma família de cor (trabalho = azuis,
+/// desporto = roxos), para se perceber logo a que parte da vida pertence.
+const colorGroups = [
+  ('Pessoal', [8, 7, 12, 4, 9]),
+  ('Trabalho', [3, 13, 14]),
+  ('Desporto', [2, 0, 5, 6]),
+];
+
+/// Cor de um evento novo (nas Definições; por omissão "Outros").
 int get defaultEventColor {
   final c = AppSettings.instance.defaultColor;
-  return pickableColors.contains(c) ? c : 7;
+  return pickableColors.contains(c) ? c : 8;
 }
 
-/// Índices das cores que aparecem para escolher, por ordem de categoria.
-const pickableColors = [7, 12, 4, 9, 3, 13, 14, 2, 5, 0, 6];
+/// Índices das cores que aparecem para escolher, por grupo.
+final pickableColors = [for (final (_, colors) in colorGroups) ...colors];
 
 Color eventColor(int i) => eventColors[i.clamp(0, eventColors.length - 1)];
 
@@ -316,4 +324,58 @@ double dialogWidth(BuildContext context, double base) {
   if (w >= 1600) return base * 1.3;
   if (w >= 1200) return base * 1.15;
   return base.clamp(0, w - 48);
+}
+
+/// Emojis que se podem pôr no fim do nome de um evento.
+const eventEmojis = [
+  '❤️',
+  '🎉',
+  '🍽️',
+  '🩺',
+  '✈️',
+  '🎓',
+  '💼',
+  '📚',
+  '🏃',
+  '🥊',
+  '💪',
+  '🦵',
+  '🚴',
+  '🏊',
+  '⚽',
+  '🐴',
+  '🎬',
+  '🎮',
+];
+
+/// Emojis sugeridos primeiro para cada categoria (cor).
+const categoryEmojis = {
+  0: ['🏃'],
+  2: ['🥊'],
+  5: ['💪', '🦵', '🏊'],
+  6: ['🚴'],
+  4: ['🎉'],
+  12: ['❤️'],
+  7: ['🍽️', '🩺'],
+  3: ['💼'],
+  13: ['🎓', '📚'],
+  14: ['🎓', '📚'],
+};
+
+/// O emoji (da lista) com que o nome acaba, se houver.
+String? trailingEmoji(String title) {
+  final t = title.trimRight();
+  for (final e in eventEmojis) {
+    if (t.endsWith(e)) return e;
+  }
+  return null;
+}
+
+/// O nome com [emoji] no fim (troca o que lá estiver; `null` tira-o).
+String withTrailingEmoji(String title, String? emoji) {
+  var t = title.trimRight();
+  final old = trailingEmoji(t);
+  if (old != null) t = t.substring(0, t.length - old.length).trimRight();
+  if (emoji == null) return t;
+  return t.isEmpty ? emoji : '$t $emoji';
 }

@@ -13,6 +13,8 @@ class AppSettings extends ChangeNotifier {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _theme = ThemeMode.values.byName(j['theme'] as String? ?? 'system');
       _defaultColor = (j['color'] as num?)?.toInt() ?? _defaultColor;
+      // Até à versão 2 a predefinida era "Eventos meus"; passou a "Outros".
+      if (j['v'] == null && _defaultColor == 7) _defaultColor = 8;
       _eventReminders = j['eventReminders'] as bool? ?? true;
       _leads = [
         for (final m in (j['leads'] as List? ?? _defaultLeads))
@@ -46,7 +48,7 @@ class AppSettings extends ChangeNotifier {
   final SharedPreferences? _prefs;
 
   ThemeMode _theme = ThemeMode.system;
-  int _defaultColor = 7;
+  int _defaultColor = 8;
   bool _eventReminders = true;
   List<int> _leads = [..._defaultLeads];
   bool _taskReminders = true;
@@ -95,6 +97,7 @@ class AppSettings extends ChangeNotifier {
     _prefs?.setString(
       _key,
       jsonEncode({
+        'v': 2,
         'theme': _theme.name,
         'color': _defaultColor,
         'eventReminders': _eventReminders,
