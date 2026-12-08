@@ -18,6 +18,9 @@ const eventColors = <Color>[
   Color(0xFFF0B2AA), // cor de pele (rosada)
   Color(0xFF0B8043), // verde escuro
   Color(0xFF7986CB), // lilás
+  Color(0xFFE4007C), // fúcsia (forte)
+  Color(0xFFFFC400), // amarelo (forte)
+  Color(0xFF7B1E3A), // bordeaux
 ];
 
 const eventColorNames = [
@@ -31,6 +34,9 @@ const eventColorNames = [
   'Cor de pele',
   'Verde escuro',
   'Lilás',
+  'Fúcsia',
+  'Amarelo',
+  'Bordeaux',
 ];
 
 /// Cor de um evento novo: verde escuro.

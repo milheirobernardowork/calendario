@@ -1027,6 +1027,14 @@ class _CalendarPageState extends State<CalendarPage> {
             icon: const Icon(Icons.add),
             label: const Text('Novo evento'),
           ),
+          TextButton.icon(
+            onPressed: () {
+              Navigator.pop(dialog);
+              openTaskEditor(context, widget.store, due: day);
+            },
+            icon: const Icon(Icons.add_task),
+            label: const Text('Nova tarefa'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog),
             child: const Text('Fechar'),
