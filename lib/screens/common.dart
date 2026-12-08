@@ -10,21 +10,21 @@ const locale = 'pt_PT';
 /// Uma cor por categoria. O índice é o que fica gravado no evento:
 /// acrescentar sempre no fim e nunca reaproveitar um índice retirado.
 const eventColors = <Color>[
-  Color(0xFFA33FC2), // 0 Corridas (desporto: roxo-magenta)
+  Color(0xFFBA68C8), // 0 Corridas (desporto: roxo claro)
   Color(0xFF2E9E6B), // 1 (retirada: verde)
-  Color(0xFF6C4FD1), // 2 BHOUT (desporto: roxo da marca)
-  Color(0xFF009FE3), // 3 ATEC (trabalho: azul da marca)
-  Color(0xFFF57C00), // 4 Aniversários (laranja)
-  Color(0xFF3F2B96), // 5 Ginásio (desporto: índigo)
-  Color(0xFF9B87E8), // 6 Bike (desporto: violeta claro)
-  Color(0xFFE53935), // 7 Eventos meus (vermelho)
-  Color(0xFF0B8043), // 8 Outros (verde escuro, a predefinida)
-  Color(0xFFC9BEF0), // 9 Férias e feriados (lilás)
+  Color(0xFF8E24AA), // 2 BHOUT (desporto: roxo)
+  Color(0xFFF44336), // 3 ATEC (trabalho: vermelho)
+  Color(0xFFFB8C00), // 4 Aniversários (laranja)
+  Color(0xFF4A148C), // 5 Ginásio (desporto: roxo escuro)
+  Color(0xFFD1A6DE), // 6 Bike (desporto: lilás)
+  Color(0xFF1E88E5), // 7 Eventos meus (azul)
+  Color(0xFF2E7D32), // 8 Outros (verde escuro, a predefinida)
+  Color(0xFFFDD835), // 9 Férias e feriados (amarelo)
   Color(0xFFE4007C), // 10 (retirada: fúcsia)
   Color(0xFFFFC400), // 11 (retirada: amarelo)
-  Color(0xFFA3324F), // 12 Nena (bordeaux)
-  Color(0xFF1E5BC6), // 13 UNIPS / IPS (trabalho: azul)
-  Color(0xFF0B2E6F), // 14 PhD / FCT NOVA (trabalho: azul-marinho)
+  Color(0xFFEC407A), // 12 Nena (rosa)
+  Color(0xFFB71C1C), // 13 UNIPS / IPS (trabalho: vermelho escuro)
+  Color(0xFF7B0D1E), // 14 PhD / FCT NOVA (trabalho: grenat)
 ];
 
 /// Nome da categoria de cada cor (aparece ao escolher a cor).
