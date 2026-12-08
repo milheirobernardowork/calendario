@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
@@ -51,11 +52,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
   /// todas, volta ao início).
   static int _freeColor(Iterable<WorkPage> siblings) {
     final used = {for (final p in siblings) p.color};
-    for (var i = 0; i < eventColors.length; i++) {
-      final c = (defaultEventColor + i) % eventColors.length;
+    final start = pickableColors.indexOf(defaultEventColor);
+    for (var i = 0; i < pickableColors.length; i++) {
+      final c = pickableColors[(start + i) % pickableColors.length];
       if (!used.contains(c)) return c;
     }
-    return siblings.length % eventColors.length;
+    return pickableColors[siblings.length % pickableColors.length];
   }
 
   /// Copia uma página (na mesma pasta, com outra cor).
@@ -425,7 +427,6 @@ const _blockTypes = {
   'h1': 'Título',
   'h2': 'Subtítulo',
   'text': 'Texto',
-  'bullet': 'Lista',
   'todo': 'Tarefa',
   'table': 'Tabela',
   'link': 'Link',
@@ -435,7 +436,6 @@ const _blockIcons = {
   'h1': Icons.title,
   'h2': Icons.text_fields,
   'text': Icons.notes,
-  'bullet': Icons.format_list_bulleted,
   'todo': Icons.check_box_outlined,
   'table': Icons.table_chart_outlined,
   'link': Icons.link,
@@ -449,6 +449,11 @@ class _Block {
       checked = data['checked'] as bool? ?? false,
       text = TextEditingController(text: data['text'] as String? ?? ''),
       url = TextEditingController(text: data['url'] as String? ?? '') {
+    // Os antigos blocos "Lista" passam a texto com marcadores.
+    if (type == 'bullet') {
+      type = 'text';
+      if (!text.text.startsWith(_bullet)) text.text = '$_bullet${text.text}';
+    }
     final rows = data['rows'] as List?;
     cells = [
       for (final r
@@ -591,6 +596,31 @@ class _PageEditorState extends State<_PageEditor> {
   /// formatação se aplica.
   ({_Block block, int? r, int? c})? _target;
 
+  /// Campo de texto do alvo (bloco ou célula).
+  TextEditingController? get _targetController {
+    final t = _target;
+    if (t == null || !_blocks.contains(t.block)) return null;
+    if (t.r == null) return t.block.text;
+    if (t.r! >= t.block.cells.length || t.c! >= t.block.columns) return null;
+    return t.block.cells[t.r!][t.c!];
+  }
+
+  /// Põe (ou tira) marcadores em todas as linhas do texto do alvo.
+  void _toggleList() {
+    final c = _targetController;
+    if (c == null) return;
+    final lines = c.text.split('\n');
+    final on = _isList(c.text);
+    c.text = [
+      for (final l in lines)
+        on
+            ? (l.startsWith(_bullet) ? l.substring(_bullet.length) : l)
+            : (l.startsWith(_bullet) ? l : '$_bullet$l'),
+    ].join('\n');
+    c.selection = TextSelection.collapsed(offset: c.text.length);
+    setState(() {});
+  }
+
   Map<String, dynamic>? get _targetStyle {
     final t = _target;
     if (t == null || !_blocks.contains(t.block)) return null;
@@ -670,6 +700,12 @@ class _PageEditorState extends State<_PageEditor> {
             'Itálico',
             st?['i'] == true,
             () => _toggleStyle('i'),
+          ),
+          toggle(
+            Icons.format_list_bulleted,
+            'Lista',
+            _isList(_targetController?.text ?? ''),
+            _toggleList,
           ),
           const SizedBox(width: 8),
           toggle(
@@ -873,7 +909,7 @@ class _PageEditorState extends State<_PageEditor> {
       setState(() {});
     },
     itemBuilder: (context) => [
-      for (var i = 0; i < eventColors.length; i++)
+      for (final i in pickableColors)
         PopupMenuItem(
           value: i,
           child: Row(
@@ -1063,6 +1099,7 @@ class _PageEditorState extends State<_PageEditor> {
     final field = TextField(
       controller: c,
       maxLines: null,
+      inputFormatters: block == null ? null : const [_BulletFormatter()],
       style: _styled(style, st),
       textAlign: _alignOf(st),
       textCapitalization: TextCapitalization.sentences,
@@ -1107,19 +1144,6 @@ class _PageEditorState extends State<_PageEditor> {
               fontWeight: FontWeight.w600,
             ),
           ),
-        );
-      case 'bullet':
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 8, 10, 0),
-              child: Text('•', style: TextStyle(fontSize: 16)),
-            ),
-            Expanded(
-              child: _field(b.text, block: b, hint: 'Item'),
-            ),
-          ],
         );
       case 'todo':
         return Row(
@@ -1392,6 +1416,7 @@ class _PageEditorState extends State<_PageEditor> {
                   child: TextField(
                     controller: b.cells[r][col],
                     maxLines: null,
+                    inputFormatters: const [_BulletFormatter()],
                     // O botão direito abre o menu da tabela.
                     contextMenuBuilder: null,
                     textAlign: _alignOf(st),
@@ -1512,3 +1537,52 @@ TextAlign _alignOf(Map<String, dynamic> st) => switch (st['a']) {
   'right' => TextAlign.right,
   _ => TextAlign.left,
 };
+
+/// Marcador de lista no início de uma linha.
+const _bullet = '• ';
+
+/// O texto todo é uma lista (todas as linhas com texto têm marcador)?
+bool _isList(String text) {
+  final lines = text.split('\n').where((l) => l.trim().isNotEmpty);
+  return lines.isNotEmpty && lines.every((l) => l.startsWith(_bullet));
+}
+
+/// Numa lista, Enter começa a linha seguinte com marcador; Enter numa
+/// linha vazia com marcador termina a lista.
+class _BulletFormatter extends TextInputFormatter {
+  const _BulletFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final pos = newValue.selection.baseOffset;
+    if (newValue.text.length != oldValue.text.length + 1 ||
+        pos <= 0 ||
+        newValue.text[pos - 1] != '\n') {
+      return newValue;
+    }
+    final before = newValue.text.substring(0, pos - 1);
+    final lineStart = before.lastIndexOf('\n') + 1;
+    final line = before.substring(lineStart);
+    if (!line.startsWith(_bullet)) return newValue;
+    if (line.trim() == _bullet.trim()) {
+      // Marcador sem texto: sai da lista.
+      final text =
+          newValue.text.substring(0, lineStart) + newValue.text.substring(pos);
+      return TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: lineStart),
+      );
+    }
+    final text =
+        newValue.text.substring(0, pos) +
+        _bullet +
+        newValue.text.substring(pos);
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: pos + _bullet.length),
+    );
+  }
+}

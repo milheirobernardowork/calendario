@@ -84,6 +84,7 @@ void main() {
   doneTaskTests();
   taskLinkTests();
   reminderTests();
+  colorMigrationTests();
   test('alterações propagam-se entre dispositivos', () async {
     final server = FakeRemote();
     final pc = await device(server);
@@ -653,5 +654,27 @@ void reminderTests() {
       DateTime(2026, 12, 1, 21, 30), // tarefas à noite
     ]);
     expect(p.where((r) => r.channel == 'tasks').first.body, 'Pagar seguro');
+  });
+}
+
+void colorMigrationTests() {
+  test('cores retiradas: verde → bordeaux, azul claro → cor livre', () async {
+    final s = await device(null);
+    Event ev(int color) => Event(
+      id: newId(),
+      title: 'E$color',
+      start: DateTime(2026, 12, 10, 9),
+      end: DateTime(2026, 12, 10, 10),
+      color: color,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    s.saveEvent(ev(1));
+    s.saveEvent(ev(6));
+    s.saveEvent(ev(10)); // fúcsia já usada
+    s.migrateColors();
+    final colors = {for (final e in s.events) e.title: e.color};
+    expect(colors['E1'], 12);
+    expect(colors['E6'], 11); // amarelo: a primeira livre
+    expect(colors['E10'], 10);
   });
 }

@@ -15,7 +15,7 @@ const eventColors = <Color>[
   Color(0xFF5C6B7A), // cinzento
   // Acrescentar sempre no fim: o índice é o que fica gravado no evento.
   Color(0xFF6EC6F5), // azul claro
-  Color(0xFFF0B2AA), // cor de pele (rosada)
+  Color(0xFFF06292), // rosa (era cor de pele)
   Color(0xFF0B8043), // verde escuro
   Color(0xFF7986CB), // lilás
   Color(0xFFE4007C), // fúcsia (forte)
@@ -31,7 +31,7 @@ const eventColorNames = [
   'Roxo',
   'Cinzento',
   'Azul claro',
-  'Cor de pele',
+  'Rosa',
   'Verde escuro',
   'Lilás',
   'Fúcsia',
@@ -41,6 +41,16 @@ const eventColorNames = [
 
 /// Cor de um evento novo: verde escuro.
 const defaultEventColor = 8;
+
+/// Cores que já não se escolhem (os eventos com elas são mudados, ver
+/// `Store.migrateColors`): verde e azul claro.
+const retiredColors = {1, 6};
+
+/// Índices das cores que aparecem para escolher.
+final pickableColors = [
+  for (var i = 0; i < eventColors.length; i++)
+    if (!retiredColors.contains(i)) i,
+];
 
 Color eventColor(int i) => eventColors[i.clamp(0, eventColors.length - 1)];
 

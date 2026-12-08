@@ -525,7 +525,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
             spacing: 12,
             runSpacing: 12,
             children: [
-              for (var i = 0; i < eventColors.length; i++)
+              for (final i in pickableColors)
                 Tooltip(
                   message: eventColorNames[i],
                   child: InkWell(

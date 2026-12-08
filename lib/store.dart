@@ -32,6 +32,7 @@ class Store extends ChangeNotifier {
     _load();
     _ensureCorridas();
     purgeDoneTasks();
+    migrateColors();
   }
 
   static const _tombstoneLifetime = Duration(days: 30);
@@ -437,6 +438,45 @@ class Store extends ChangeNotifier {
     saveTask(t);
   }
 
+  /// Cores retiradas: verde (1) passa a bordeaux (12); azul claro (6)
+  /// passa para a primeira cor que nenhum evento use. Corre depois de uma
+  /// sincronização completa (para contar com todos os eventos).
+  void migrateColors() {
+    const verde = 1, azulClaro = 6, bordeaux = 12;
+    final live = _events.values.where((e) => !e.isDeleted).toList();
+    final pages = _pages.values.where((p) => !p.isDeleted).toList();
+    if (!live.any((e) => e.color == verde || e.color == azulClaro) &&
+        !pages.any((p) => p.color == verde || p.color == azulClaro)) {
+      return;
+    }
+    final used = {for (final e in live) e.color};
+    // Fúcsia, amarelo e depois as outras (nunca a dos feriados nem a
+    // predefinida).
+    const candidates = [10, 11, 0, 2, 3, 4, 5, 7, 12];
+    final free = candidates.firstWhere(
+      (c) => !used.contains(c),
+      orElse: () => 11,
+    );
+    for (final e in live) {
+      if (e.color == verde) {
+        e.color = bordeaux;
+        _put(_events, e);
+      } else if (e.color == azulClaro) {
+        e.color = free;
+        _put(_events, e);
+      }
+    }
+    for (final p in pages) {
+      if (p.color == verde) {
+        p.color = bordeaux;
+        _put(_pages, p);
+      } else if (p.color == azulClaro) {
+        p.color = free;
+        _put(_pages, p);
+      }
+    }
+  }
+
   /// As tarefas concluídas são eliminadas (inclui as antigas, que ficaram
   /// marcadas como concluídas antes desta regra).
   void purgeDoneTasks() {
@@ -639,6 +679,7 @@ class Store extends ChangeNotifier {
       if (failure != null) throw failure!;
       if (full) {
         _lastFullSync = DateTime.now();
+        scheduleMicrotask(migrateColors);
         // Concluídas que tenham vindo de outro dispositivo.
         if (_tasks.values.any((t) => t.done && !t.isDeleted)) {
           scheduleMicrotask(purgeDoneTasks);
