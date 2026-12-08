@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
 import 'package:agenda/reminders.dart';
+import 'package:agenda/screens/body.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
@@ -85,6 +86,7 @@ void main() {
   taskLinkTests();
   reminderTests();
   colorMigrationTests();
+  goalTests();
   test('alterações propagam-se entre dispositivos', () async {
     final server = FakeRemote();
     final pc = await device(server);
@@ -408,8 +410,8 @@ void syncEfficiencyTests() {
       pc.saveTask(task('T$i'));
     }
     await settle(pc);
-    // Uma sincronização = 4 tabelas.
-    expect(server.partialFetches + server.fullFetches - before, 4);
+    // Uma sincronização = 6 tabelas.
+    expect(server.partialFetches + server.fullFetches - before, 6);
     expect(server.tables['tasks'], hasLength(5));
   });
 }
@@ -677,4 +679,114 @@ void colorMigrationTests() {
     expect(colors['E6'], 11); // amarelo: a primeira livre
     expect(colors['E10'], 10);
   });
+}
+
+/// Servidor sem as tabelas novas (falta correr o SQL).
+class OldServer extends FakeRemote {
+  @override
+  Future<List<Map<String, dynamic>>> fetchAll(String table) {
+    if (table == 'goals' || table == 'body_logs') {
+      throw MissingTableException(table);
+    }
+    return super.fetchAll(table);
+  }
+}
+
+void goalTests() {
+  test('objetivos e registos do corpo sincronizam', () async {
+    final server = FakeRemote();
+    final pc = await device(server);
+    final phone = await device(server);
+    pc.saveGoal(
+      Goal(
+        id: newId(),
+        title: 'Chegar aos 80 kg',
+        metric: BodyMetric.weight,
+        baseline: 90,
+        target: 80,
+        steps: [
+          {'text': 'Ginásio 3x', 'done': true},
+        ],
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    pc.saveBodyLog(
+      BodyLog(
+        id: newId(),
+        day: DateTime(2026, 12, 1),
+        values: {BodyMetric.weight: 85.5},
+        meals: {
+          'lunch': {'kcal': 700, 'protein': 40},
+        },
+        exercise: 300,
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    await settle(pc);
+    await phone.sync(full: true);
+    final g = phone.goals.single;
+    expect(g.metric, BodyMetric.weight);
+    expect(g.steps.single['done'], isTrue);
+    final b = phone.bodyLogs.single;
+    expect(b.day, DateTime(2026, 12, 1));
+    expect(b.value(BodyMetric.weight), 85.5);
+    expect(b.value(BodyMetric.calories), 400); // 700 - 300
+    expect(b.proteinGrams, 40);
+    // Metade do caminho de 90 para 80.
+    expect(g.progressWith(phone.latest(BodyMetric.weight)!.value), 0.45);
+  });
+
+  test('um registo por dia: o segundo junta-se ao primeiro', () async {
+    final s = await device(null);
+    s.saveBodyLog(
+      BodyLog(
+        id: newId(),
+        day: DateTime(2026, 12, 2),
+        values: {BodyMetric.weight: 90},
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    s.saveBodyLog(
+      BodyLog(
+        id: newId(),
+        day: DateTime(2026, 12, 2),
+        values: {BodyMetric.fat: 30},
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    final b = s.bodyLogs.single;
+    expect(b.values, {BodyMetric.weight: 90, BodyMetric.fat: 30});
+  });
+
+  test('colar do Excel', () {
+    final rows = parseBodyRows(
+      'Date\tWeight (kg)\tFat (%)\n'
+      '2026-09-30 00:00:00\t88.75\t28\t60.75\t18.9\t3.25\n'
+      '01/10/2026\t88,35\t27,1\t61,09\t19,1\t3,28\t2150\n',
+    );
+    expect(rows, hasLength(2));
+    expect(rows[0].day, DateTime(2026, 9, 30));
+    expect(rows[0].values[BodyMetric.bone], 3.25);
+    expect(rows[1].day, DateTime(2026, 10, 1));
+    expect(rows[1].values[BodyMetric.weight], 88.35);
+    expect(rows[1].values[BodyMetric.calories], 2150);
+  });
+
+  test(
+    'sem as tabelas novas no servidor, o resto sincroniza sem erro',
+    () async {
+      final server = OldServer();
+      final pc = await device(server);
+      pc.saveTask(task('Normal'));
+      pc.saveGoal(
+        Goal(id: newId(), title: 'Local', updatedAt: DateTime.now().toUtc()),
+      );
+      await settle(pc);
+      await pc.sync(full: true);
+      expect(pc.status, SyncStatus.synced);
+      expect(pc.missingTables, containsAll(['goals', 'body_logs']));
+      expect(server.tables['tasks'], hasLength(1));
+      expect(pc.goals.single.dirty, isTrue);
+    },
+  );
 }

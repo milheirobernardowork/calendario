@@ -10,8 +10,23 @@ class SupabaseRemote implements Remote {
   final SupabaseClient client;
   static const _page = 1000;
 
+  /// Erros de "a tabela não existe" passam a [MissingTableException].
+  Future<T> _guard<T>(String table, Future<T> Function() run) async {
+    try {
+      return await run();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST205' || e.code == '42P01') {
+        throw MissingTableException(table);
+      }
+      rethrow;
+    }
+  }
+
   @override
-  Future<List<Map<String, dynamic>>> fetchAll(String table) async {
+  Future<List<Map<String, dynamic>>> fetchAll(String table) =>
+      _guard(table, () => _fetchAll(table));
+
+  Future<List<Map<String, dynamic>>> _fetchAll(String table) async {
     final all = <Map<String, dynamic>>[];
     for (var from = 0; ; from += _page) {
       final rows = await client
@@ -25,7 +40,10 @@ class SupabaseRemote implements Remote {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchSince(
+  Future<List<Map<String, dynamic>>> fetchSince(String table, DateTime since) =>
+      _guard(table, () => _fetchSince(table, since));
+
+  Future<List<Map<String, dynamic>>> _fetchSince(
     String table,
     DateTime since,
   ) async {
@@ -103,7 +121,14 @@ class SupabaseSync {
     }
     store.remote = SupabaseRemote(client);
     var channel = client.channel('agenda-$uid');
-    for (final table in const ['events', 'tasks', 'categories', 'pages']) {
+    for (final table in const [
+      'events',
+      'tasks',
+      'categories',
+      'pages',
+      'goals',
+      'body_logs',
+    ]) {
       channel = channel.onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',

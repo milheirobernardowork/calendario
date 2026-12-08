@@ -20,6 +20,15 @@ abstract class Remote {
   Future<void> purge(String table, DateTime before);
 }
 
+/// A tabela ainda não existe no servidor (falta correr o SQL). Os dados
+/// dessa tabela ficam só neste dispositivo até ela existir.
+class MissingTableException implements Exception {
+  MissingTableException(this.table);
+  final String table;
+  @override
+  String toString() => 'Falta a tabela "$table" no servidor';
+}
+
 enum SyncStatus { localOnly, synced, syncing, error }
 
 /// Dados da app: cópia local (funciona offline) + sincronização.
@@ -42,6 +51,11 @@ class Store extends ChangeNotifier {
   final Map<String, Task> _tasks = {};
   final Map<String, EventColumn> _categories = {};
   final Map<String, WorkPage> _pages = {};
+  final Map<String, Goal> _goals = {};
+  final Map<String, BodyLog> _bodyLogs = {};
+
+  /// Tabelas que faltam no servidor (ver [MissingTableException]).
+  final missingTables = <String>{};
 
   Remote? _remote;
   bool _syncing = false;
@@ -75,7 +89,9 @@ class Store extends ChangeNotifier {
       _events.values.where((e) => e.dirty).length +
       _tasks.values.where((t) => t.dirty).length +
       _categories.values.where((c) => c.dirty).length +
-      _pages.values.where((p) => p.dirty).length;
+      _pages.values.where((p) => p.dirty).length +
+      _goals.values.where((g) => g.dirty).length +
+      _bodyLogs.values.where((b) => b.dirty).length;
 
   /// Liga (ou desliga, com `null`) o servidor.
   set remote(Remote? r) {
@@ -172,6 +188,10 @@ class Store extends ChangeNotifier {
       ? 'tasks'
       : identical(map, _pages)
       ? 'pages'
+      : identical(map, _goals)
+      ? 'goals'
+      : identical(map, _bodyLogs)
+      ? 'body_logs'
       : 'categories';
 
   void _persistSoon(Iterable<String> keys) {
@@ -354,6 +374,73 @@ class Store extends ChangeNotifier {
         _put(_pages, p);
       }
     }
+  }
+
+  // ------------------------------------------------------------ Objetivos
+
+  /// Objetivos e ideias (sem os eliminados), por ordem de criação.
+  List<Goal> get goals =>
+      _goals.values.where((g) => !g.isDeleted).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  void saveGoal(Goal g) => _put(_goals, g);
+  void deleteGoal(Goal g) => _put(_goals, g, delete: true);
+
+  void restoreGoal(Goal g) {
+    g.deletedAt = null;
+    _put(_goals, g);
+  }
+
+  /// Registos do corpo, do mais antigo para o mais recente.
+  List<BodyLog> get bodyLogs =>
+      _bodyLogs.values.where((b) => !b.isDeleted).toList()
+        ..sort((a, b) => a.day.compareTo(b.day));
+
+  /// O registo de um dia (há no máximo um por dia).
+  BodyLog? bodyLogOn(DateTime day) {
+    final d = dateOnly(day);
+    for (final b in _bodyLogs.values) {
+      if (!b.isDeleted && b.day == d) return b;
+    }
+    return null;
+  }
+
+  /// Grava um registo; se já houver outro no mesmo dia, junta-os (os
+  /// valores deste prevalecem) para ficar só um por dia.
+  void saveBodyLog(BodyLog b) {
+    final other = bodyLogOn(b.day);
+    if (other != null && other.id != b.id) {
+      for (final e in other.values.entries) {
+        b.values.putIfAbsent(e.key, () => e.value);
+      }
+      for (final e in other.meals.entries) {
+        b.meals.putIfAbsent(e.key, () => e.value);
+      }
+      b.exercise ??= other.exercise;
+      if (b.note.isEmpty) b.note = other.note;
+      _put(_bodyLogs, other, delete: true);
+    }
+    if (b.isEmpty) {
+      if (_bodyLogs.containsKey(b.id)) _put(_bodyLogs, b, delete: true);
+      return;
+    }
+    _put(_bodyLogs, b);
+  }
+
+  void deleteBodyLog(BodyLog b) => _put(_bodyLogs, b, delete: true);
+
+  void restoreBodyLog(BodyLog b) {
+    b.deletedAt = null;
+    _put(_bodyLogs, b);
+  }
+
+  /// Último valor registado de uma medida (e o dia).
+  ({double value, DateTime day})? latest(BodyMetric m) {
+    for (final b in bodyLogs.reversed) {
+      final v = b.value(m);
+      if (v != null) return (value: v, day: b.day);
+    }
+    return null;
   }
 
   /// Desfaz a eliminação de uma tarefa.
@@ -539,6 +626,14 @@ class Store extends ChangeNotifier {
         for (final p in _pages.values)
           if (!p.isDeleted) p.toRemote(),
       ],
+      'goals': [
+        for (final g in _goals.values)
+          if (!g.isDeleted) g.toRemote(),
+      ],
+      'body_logs': [
+        for (final b in _bodyLogs.values)
+          if (!b.isDeleted) b.toRemote(),
+      ],
     };
   }
 
@@ -564,7 +659,9 @@ class Store extends ChangeNotifier {
     load('tasks', _tasks, Task.fromJson);
     load('categories', _categories, EventColumn.fromJson);
     load('pages', _pages, WorkPage.fromJson);
-    _persistSoon(['events', 'tasks', 'categories', 'pages']);
+    load('goals', _goals, Goal.fromJson);
+    load('body_logs', _bodyLogs, BodyLog.fromJson);
+    _persistSoon(_tables);
     notifyListeners();
     _syncSoon();
   }
@@ -575,8 +672,10 @@ class Store extends ChangeNotifier {
     _tasks.clear();
     _categories.clear();
     _pages.clear();
+    _goals.clear();
+    _bodyLogs.clear();
     _ensureCorridas();
-    _unsaved.addAll(['events', 'tasks', 'categories', 'pages']);
+    _unsaved.addAll(_tables);
     await flush();
     notifyListeners();
   }
@@ -605,33 +704,36 @@ class Store extends ChangeNotifier {
     read('tasks', _tasks, Task.fromJson);
     read('categories', _categories, EventColumn.fromJson);
     read('pages', _pages, WorkPage.fromJson);
+    read('goals', _goals, Goal.fromJson);
+    read('body_logs', _bodyLogs, BodyLog.fromJson);
   }
+
+  /// Nomes das tabelas (iguais às chaves da cópia local).
+  static const _tables = [
+    'events',
+    'tasks',
+    'categories',
+    'pages',
+    'goals',
+    'body_logs',
+  ];
+
+  Map<String, Record> _mapOf(String key) => switch (key) {
+    'events' => _events,
+    'tasks' => _tasks,
+    'categories' => _categories,
+    'pages' => _pages,
+    'goals' => _goals,
+    _ => _bodyLogs,
+  };
 
   Future<void> _persist() async {
     final keys = {..._unsaved};
     _unsaved.clear();
-    if (keys.contains('events')) {
+    for (final key in keys) {
       await _prefs.setString(
-        'events',
-        jsonEncode(_events.values.map((e) => e.toLocal()).toList()),
-      );
-    }
-    if (keys.contains('tasks')) {
-      await _prefs.setString(
-        'tasks',
-        jsonEncode(_tasks.values.map((t) => t.toLocal()).toList()),
-      );
-    }
-    if (keys.contains('pages')) {
-      await _prefs.setString(
-        'pages',
-        jsonEncode(_pages.values.map((p) => p.toLocal()).toList()),
-      );
-    }
-    if (keys.contains('categories')) {
-      await _prefs.setString(
-        'categories',
-        jsonEncode(_categories.values.map((c) => c.toLocal()).toList()),
+        key,
+        jsonEncode(_mapOf(key).values.map((r) => r.toLocal()).toList()),
       );
     }
   }
@@ -667,6 +769,10 @@ class Store extends ChangeNotifier {
           if (await _syncTable(remote, name, local, parse, full)) {
             changed.add(name);
           }
+          missingTables.remove(name);
+        } on MissingTableException {
+          // Falta correr o SQL: fica tudo guardado só aqui, sem dar erro.
+          missingTables.add(name);
         } catch (e) {
           failure ??= e;
         }
@@ -676,6 +782,8 @@ class Store extends ChangeNotifier {
       await table('tasks', _tasks, Task.fromJson);
       await table('categories', _categories, EventColumn.fromJson);
       await table('pages', _pages, WorkPage.fromJson);
+      await table('goals', _goals, Goal.fromJson);
+      await table('body_logs', _bodyLogs, BodyLog.fromJson);
       if (failure != null) throw failure!;
       if (full) {
         _lastFullSync = DateTime.now();

@@ -554,3 +554,255 @@ class WorkPage extends Record {
     'deleted_at': deletedAt?.toIso8601String(),
   };
 }
+
+DateTime? _utc(Object? v) =>
+    v == null ? null : DateTime.parse(v as String).toUtc();
+
+double? _num(Object? v) => v is num
+    ? v.toDouble()
+    : v is String
+    ? double.tryParse(v)
+    : null;
+
+/// Valores medidos no registo do corpo.
+enum BodyMetric {
+  weight('Peso', 'kg', 1),
+  fat('Gordura', '%', 1),
+  muscle('Músculo', 'kg', 1),
+  protein('Proteína', '%', 1),
+  bone('Massa óssea', 'kg', 2),
+  calories('Calorias', 'kcal', 0);
+
+  const BodyMetric(this.label, this.unit, this.decimals);
+  final String label;
+  final String unit;
+  final int decimals;
+
+  /// Subir é bom (+1), é mau (-1) ou depende (0, ex.: o peso).
+  int get goodDirection => switch (this) {
+    fat => -1,
+    muscle || protein || bone => 1,
+    _ => 0,
+  };
+
+  static BodyMetric? byName(String? n) {
+    for (final m in values) {
+      if (m.name == n) return m;
+    }
+    return null;
+  }
+}
+
+/// Refeições da calculadora de calorias, pela ordem do dia.
+const mealNames = {
+  'breakfast': 'Pequeno-almoço',
+  'snack1': 'Lanche da manhã',
+  'lunch': 'Almoço',
+  'snack2': 'Lanche da tarde',
+  'dinner': 'Jantar',
+  'extras': 'Extras',
+};
+
+/// Um dia do registo do corpo: pesagem e/ou calorias.
+class BodyLog extends Record {
+  BodyLog({
+    required super.id,
+    required this.day,
+    Map<BodyMetric, double>? values,
+    Map<String, Map<String, dynamic>>? meals,
+    this.exercise,
+    this.note = '',
+    required super.updatedAt,
+    super.deletedAt,
+    super.dirty,
+  }) : values = values ?? {},
+       meals = meals ?? {};
+
+  DateTime day;
+
+  /// Medições (sem as calorias, que se guardam à parte se houver refeições).
+  final Map<BodyMetric, double> values;
+
+  /// Por refeição (chaves de [mealNames]): `kcal`, `protein` (g) e `food`.
+  final Map<String, Map<String, dynamic>> meals;
+
+  /// Calorias gastas em exercício.
+  double? exercise;
+  String note;
+
+  double? _mealSum(String field) {
+    double? sum;
+    for (final m in meals.values) {
+      final v = _num(m[field]);
+      if (v != null) sum = (sum ?? 0) + v;
+    }
+    return sum;
+  }
+
+  /// Calorias comidas (soma das refeições).
+  double? get eaten => _mealSum('kcal');
+
+  /// Proteína comida, em gramas.
+  double? get proteinGrams => _mealSum('protein');
+
+  /// Valor de uma medida. As calorias são as líquidas (comidas − exercício)
+  /// quando há refeições; senão, o valor escrito à mão.
+  double? value(BodyMetric m) {
+    if (m == BodyMetric.calories) {
+      final e = eaten;
+      if (e != null || exercise != null) return (e ?? 0) - (exercise ?? 0);
+    }
+    return values[m];
+  }
+
+  bool get isEmpty =>
+      values.isEmpty && meals.isEmpty && exercise == null && note.isEmpty;
+
+  factory BodyLog.fromJson(Map<String, dynamic> j) => BodyLog(
+    id: j['id'] as String,
+    day: dateOnly(DateTime.parse(j['day'] as String)),
+    values: {
+      for (final m in BodyMetric.values)
+        if (_num(j[m.name]) != null) m: _num(j[m.name])!,
+    },
+    meals: {
+      for (final e in ((j['meals'] as Map?) ?? const {}).entries)
+        e.key as String: Map<String, dynamic>.from(e.value as Map),
+    },
+    exercise: _num(j['exercise']),
+    note: j['note'] as String? ?? '',
+    updatedAt: _utc(j['updated_at'])!,
+    deletedAt: _utc(j['deleted_at']),
+    dirty: j['dirty'] as bool? ?? false,
+  );
+
+  @override
+  Map<String, dynamic> toRemote() => {
+    'id': id,
+    'day': _ymd(day),
+    for (final m in BodyMetric.values) m.name: values[m],
+    'meals': meals,
+    'exercise': exercise,
+    'note': note,
+    'updated_at': updatedAt.toIso8601String(),
+    'deleted_at': deletedAt?.toIso8601String(),
+  };
+}
+
+/// Objetivo (ou ideia) a longo prazo.
+class Goal extends Record {
+  Goal({
+    required super.id,
+    this.title = '',
+    this.notes = '',
+    this.idea = false,
+    this.area = '',
+    this.due,
+    this.progress = 0,
+    this.done = false,
+    this.doneAt,
+    this.color = 8,
+    List<Map<String, dynamic>>? steps,
+    this.metric,
+    this.target,
+    this.baseline,
+    DateTime? createdAt,
+    required super.updatedAt,
+    super.deletedAt,
+    super.dirty,
+  }) : steps = steps ?? [],
+       createdAt = createdAt ?? updatedAt;
+
+  String title;
+  String notes;
+
+  /// Ideia (ainda não é um objetivo com prazo e progresso).
+  bool idea;
+
+  /// Área da vida (Saúde, Carreira, …), texto livre.
+  String area;
+
+  /// Prazo (só a data), opcional.
+  DateTime? due;
+
+  /// Progresso manual, 0–100 (quando não há passos nem medida ligada).
+  int progress;
+  bool done;
+  DateTime? doneAt;
+  int color;
+
+  /// Passos: cada um com `text` e `done`.
+  List<Map<String, dynamic>> steps;
+
+  /// Medida do registo do corpo ligada ao objetivo (ex.: peso até 80 kg).
+  BodyMetric? metric;
+  double? target;
+
+  /// Valor da medida quando o objetivo foi criado (ponto de partida).
+  double? baseline;
+  final DateTime createdAt;
+
+  int get stepsDone => steps.where((s) => s['done'] == true).length;
+
+  /// Progresso de 0 a 1. Com medida: quanto do caminho entre o ponto de
+  /// partida e a meta já se fez. Com passos: os concluídos. Senão, o manual.
+  double progressWith(double? current) {
+    if (done) return 1;
+    if (metric != null && target != null && baseline != null) {
+      final total = target! - baseline!;
+      if (current == null) return 0;
+      if (total == 0) return 1;
+      return ((current - baseline!) / total).clamp(0.0, 1.0);
+    }
+    if (steps.isNotEmpty) return stepsDone / steps.length;
+    return progress.clamp(0, 100) / 100;
+  }
+
+  factory Goal.fromJson(Map<String, dynamic> j) {
+    final due = j['due_date'] as String?;
+    return Goal(
+      id: j['id'] as String,
+      title: j['title'] as String? ?? '',
+      notes: j['notes'] as String? ?? '',
+      idea: j['idea'] as bool? ?? false,
+      area: j['area'] as String? ?? '',
+      due: due == null ? null : dateOnly(DateTime.parse(due)),
+      progress: (j['progress'] as num?)?.toInt() ?? 0,
+      done: j['done'] as bool? ?? false,
+      doneAt: _utc(j['done_at']),
+      color: (j['color'] as num?)?.toInt() ?? 8,
+      steps: [
+        for (final s in (j['steps'] as List? ?? const []))
+          Map<String, dynamic>.from(s as Map),
+      ],
+      metric: BodyMetric.byName(j['metric'] as String?),
+      target: _num(j['target']),
+      baseline: _num(j['baseline']),
+      createdAt: _utc(j['created_at']),
+      updatedAt: _utc(j['updated_at'])!,
+      deletedAt: _utc(j['deleted_at']),
+      dirty: j['dirty'] as bool? ?? false,
+    );
+  }
+
+  @override
+  Map<String, dynamic> toRemote() => {
+    'id': id,
+    'title': title,
+    'notes': notes,
+    'idea': idea,
+    'area': area,
+    'due_date': due == null ? null : _ymd(due!),
+    'progress': progress,
+    'done': done,
+    'done_at': doneAt?.toIso8601String(),
+    'color': color,
+    'steps': steps,
+    'metric': metric?.name,
+    'target': target,
+    'baseline': baseline,
+    'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
+    'deleted_at': deletedAt?.toIso8601String(),
+  };
+}

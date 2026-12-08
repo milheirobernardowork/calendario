@@ -14,6 +14,7 @@ import '../home_widget_sync.dart';
 import '../updates.dart';
 import 'event_edit.dart';
 import 'events_page.dart';
+import 'goals.dart';
 import 'workspace.dart';
 import 'task_edit.dart';
 import 'tasks.dart';
@@ -312,6 +313,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             TasksPage(store: store),
             EventsPage(store: store),
             WorkspacePage(store: store),
+            GoalsPage(store: store),
           ].indexed.map((p) {
             // As páginas escondidas não se redesenham a cada alteração.
             return TickerMode(enabled: p.$1 == _tab, child: p.$2);
@@ -320,9 +322,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          const ['Calendário', 'Tarefas', 'Eventos', 'Workspace'][_tab],
-        ),
+        title: Text(_destinations[_tab].label),
         actions: [
           ListenableBuilder(
             listenable: Listenable.merge([store, store.syncStatus]),
@@ -369,33 +369,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: wide
           ? Row(
               children: [
-                NavigationRail(
-                  selectedIndex: _tab,
-                  onDestinationSelected: _goTab,
-                  labelType: NavigationRailLabelType.all,
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(Icons.calendar_month_outlined),
-                      selectedIcon: Icon(Icons.calendar_month),
-                      label: Text('Calendário'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.check_circle_outline),
-                      selectedIcon: Icon(Icons.check_circle),
-                      label: Text('Tarefas'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.emoji_events_outlined),
-                      selectedIcon: Icon(Icons.emoji_events),
-                      label: Text('Eventos'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.article_outlined),
-                      selectedIcon: Icon(Icons.article),
-                      label: Text('Workspace'),
-                    ),
-                  ],
-                ),
+                _SideNav(selected: _tab, onSelected: _goTab),
                 const VerticalDivider(width: 1),
                 Expanded(child: body),
               ],
@@ -406,39 +380,139 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : NavigationBar(
               selectedIndex: _tab,
               onDestinationSelected: _goTab,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.calendar_month_outlined),
-                  selectedIcon: Icon(Icons.calendar_month),
-                  label: 'Calendário',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.check_circle_outline),
-                  selectedIcon: Icon(Icons.check_circle),
-                  label: 'Tarefas',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.emoji_events_outlined),
-                  selectedIcon: Icon(Icons.emoji_events),
-                  label: 'Eventos',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.article_outlined),
-                  selectedIcon: Icon(Icons.article),
-                  label: 'Workspace',
-                ),
+              destinations: [
+                for (final d in _destinations)
+                  NavigationDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: d.label,
+                  ),
               ],
             ),
       // No telemóvel, no calendário cria-se um evento tocando num dia.
       // O Workspace tem os seus próprios botões.
       floatingActionButton:
-          _tab == 3 || (_tab == 0 && MediaQuery.sizeOf(context).width < 600)
+          _tab >= 3 || (_tab == 0 && MediaQuery.sizeOf(context).width < 600)
           ? null
           : FloatingActionButton.extended(
               onPressed: _add,
               icon: const Icon(Icons.add),
-              label: Text(const ['Evento', 'Tarefa', 'Evento', ''][_tab]),
+              label: Text(const ['Evento', 'Tarefa', 'Evento'][_tab]),
             ),
+    );
+  }
+}
+
+/// Separadores da app. Os primeiros [_agendaTabs] são da agenda
+/// (calendário); os seguintes são pessoais (notas e registos).
+const _destinations = [
+  (
+    label: 'Calendário',
+    icon: Icons.calendar_month_outlined,
+    selectedIcon: Icons.calendar_month,
+  ),
+  (
+    label: 'Tarefas',
+    icon: Icons.check_circle_outline,
+    selectedIcon: Icons.check_circle,
+  ),
+  (
+    label: 'Eventos',
+    icon: Icons.emoji_events_outlined,
+    selectedIcon: Icons.emoji_events,
+  ),
+  (
+    label: 'Workspace',
+    icon: Icons.article_outlined,
+    selectedIcon: Icons.article,
+  ),
+  (label: 'Objetivos', icon: Icons.flag_outlined, selectedIcon: Icons.flag),
+];
+const _agendaTabs = 3;
+
+/// Menu lateral (Windows): agenda em cima e, depois de uma separação, a
+/// parte pessoal.
+class _SideNav extends StatelessWidget {
+  const _SideNav({required this.selected, required this.onSelected});
+
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget item(int i) {
+      final d = _destinations[i];
+      final on = i == selected;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => onSelected(i),
+          child: SizedBox(
+            width: 80,
+            child: Column(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 56,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: on ? scheme.secondaryContainer : null,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    on ? d.selectedIcon : d.icon,
+                    color: on
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  d.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                    color: on ? scheme.onSurface : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget section(String name) => Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Text(
+        name.toUpperCase(),
+        style: TextStyle(
+          fontSize: 9,
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w700,
+          color: scheme.outline,
+        ),
+      ),
+    );
+
+    return Container(
+      width: 88,
+      color: scheme.surface,
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          section('Agenda'),
+          for (var i = 0; i < _agendaTabs; i++) item(i),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+            child: Divider(height: 1, color: scheme.outlineVariant),
+          ),
+          section('Pessoal'),
+          for (var i = _agendaTabs; i < _destinations.length; i++) item(i),
+        ],
+      ),
     );
   }
 }
