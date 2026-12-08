@@ -2,11 +2,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'foods.dart';
 
 /// Número com vírgula decimal ("88,8").
 String fmtNum(double v, int decimals) {
@@ -36,7 +36,7 @@ String fmtChange(BodyMetric m, double delta) {
 }
 
 /// Períodos do gráfico.
-const _periods = {'30 dias': 30, '90 dias': 90, '1 ano': 365, 'Tudo': 0};
+const _periods = {'Tudo': 0, '2 semanas': 14, '1 mês': 30, '3 meses': 90};
 
 /// Estatísticas de uma medida num conjunto de registos (por data).
 class MetricStats {
@@ -75,7 +75,7 @@ class BodyDashboard extends StatefulWidget {
 
 class _BodyDashboardState extends State<BodyDashboard> {
   BodyMetric _metric = BodyMetric.weight;
-  int _days = 90;
+  int _days = 0;
 
   Store get store => widget.store;
 
@@ -94,7 +94,6 @@ class _BodyDashboardState extends State<BodyDashboard> {
         final logs = _inPeriod(all);
         final scheme = Theme.of(context).colorScheme;
         final text = Theme.of(context).textTheme;
-        final wide = MediaQuery.sizeOf(context).width >= 900;
 
         final header = Wrap(
           spacing: 8,
@@ -115,11 +114,6 @@ class _BodyDashboardState extends State<BodyDashboard> {
               icon: const Icon(Icons.add),
               label: const Text('Pesagem'),
               onPressed: () => editBodyLog(context, store),
-            ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.content_paste),
-              label: const Text('Colar do Excel'),
-              onPressed: () => _pasteImport(context),
             ),
           ],
         );
@@ -142,7 +136,7 @@ class _BodyDashboardState extends State<BodyDashboard> {
             if (!g.done && !g.idea && g.metric == _metric && g.target != null)
               g,
         ];
-        final chart = _Panel(
+        final chart = Panel(
           title:
               '${_metric.label} (${_metric.unit})'
               '${targets.isEmpty ? '' : '  ·  meta ${fmtNum(targets.first.target!, _metric.decimals)}'}',
@@ -157,8 +151,6 @@ class _BodyDashboardState extends State<BodyDashboard> {
           ),
         );
 
-        final calc = _CaloriesCalculator(store: store);
-
         final children = <Widget>[
           header,
           const SizedBox(height: 14),
@@ -166,34 +158,22 @@ class _BodyDashboardState extends State<BodyDashboard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'Ainda não há registos. Adiciona uma pesagem ou cola as '
-                'linhas do teu Excel.',
+                'Ainda não há registos. Adiciona a primeira pesagem.',
                 style: text.bodyMedium?.copyWith(color: scheme.outline),
               ),
             ),
           cards,
           const SizedBox(height: 14),
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 3, child: chart),
-                const SizedBox(width: 14),
-                Expanded(flex: 2, child: calc),
-              ],
-            )
-          else ...[
-            chart,
-            const SizedBox(height: 14),
-            calc,
-          ],
+          chart,
           const SizedBox(height: 14),
-          _Panel(
+          FoodList(store: store),
+          const SizedBox(height: 14),
+          Panel(
             title: 'Resumo ${_days == 0 ? 'desde o início' : 'do período'}',
             child: _SummaryTable(logs: logs),
           ),
           const SizedBox(height: 14),
-          _Panel(
+          Panel(
             title: 'Histórico',
             child: _History(store: store, logs: all.reversed.toList()),
           ),
@@ -203,124 +183,15 @@ class _BodyDashboardState extends State<BodyDashboard> {
       },
     );
   }
-
-  /// Importa linhas coladas do Excel: data e depois peso, gordura, músculo,
-  /// proteína, massa óssea e calorias (as colunas do weight tracker).
-  Future<void> _pasteImport(BuildContext context) async {
-    final clip = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!context.mounted) return;
-    final input = TextEditingController(text: clip?.text ?? '');
-    final rows = await showDialog<List<BodyLog>>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Colar do Excel'),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Copia as linhas da folha "Log" (Data, Peso, Gordura, '
-                'Músculo, Proteína, Massa óssea, Calorias) e cola aqui. '
-                'Os dias que já existirem são atualizados.',
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: input,
-                minLines: 6,
-                maxLines: 12,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: '30/09/2026\t88,75\t28\t60,75\t18,9\t3,25',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, parseBodyRows(input.text)),
-            child: const Text('Importar'),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (rows == null || !context.mounted) return;
-    for (final r in rows) {
-      store.saveBodyLog(r);
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          rows.isEmpty
-              ? 'Não encontrei linhas com data.'
-              : '${rows.length} registo(s) importado(s).',
-        ),
-      ),
-    );
-  }
 }
 
-/// Lê uma data em "2026-09-30", "30/09/2026" ou "30-09-2026".
-DateTime? _parseDay(String s) {
-  final t = s.trim().split(' ').first;
-  var m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t);
-  if (m != null) {
-    return DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
-  }
-  m = RegExp(r'^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$').firstMatch(t);
-  if (m != null) {
-    var y = int.parse(m[3]!);
-    if (y < 100) y += 2000;
-    return DateTime(y, int.parse(m[2]!), int.parse(m[1]!));
-  }
-  return null;
-}
-
-/// Linhas coladas (separadas por tabulações, `;` ou vários espaços) para
-/// registos. Linhas sem data (ex.: cabeçalhos) são ignoradas.
-List<BodyLog> parseBodyRows(String text) {
-  const order = [
-    BodyMetric.weight,
-    BodyMetric.fat,
-    BodyMetric.muscle,
-    BodyMetric.protein,
-    BodyMetric.bone,
-    BodyMetric.calories,
-  ];
-  final out = <BodyLog>[];
-  for (final line in text.split(RegExp(r'\r?\n'))) {
-    final cols = line.split(RegExp(r'\t|;|\s{2,}'));
-    if (cols.isEmpty) continue;
-    final day = _parseDay(cols.first);
-    if (day == null) continue;
-    final values = <BodyMetric, double>{};
-    for (var i = 0; i < order.length && i + 1 < cols.length; i++) {
-      final v = parseNum(cols[i + 1].replaceAll('%', ''));
-      if (v != null) values[order[i]] = v;
-    }
-    if (values.isEmpty) continue;
-    out.add(
-      BodyLog(
-        id: newId(),
-        day: day,
-        values: values,
-        updatedAt: DateTime.now().toUtc(),
-      ),
-    );
-  }
-  return out;
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.child, this.trailing});
+class Panel extends StatelessWidget {
+  const Panel({
+    super.key,
+    required this.title,
+    required this.child,
+    this.trailing,
+  });
 
   final String title;
   final Widget child;
@@ -726,214 +597,6 @@ Future<void> editBodyLog(
     c.dispose();
   }
   note.dispose();
-}
-
-/// Calculadora de calorias do dia (como no Excel), gravada no registo do
-/// dia escolhido.
-class _CaloriesCalculator extends StatefulWidget {
-  const _CaloriesCalculator({required this.store});
-
-  final Store store;
-
-  @override
-  State<_CaloriesCalculator> createState() => _CaloriesCalculatorState();
-}
-
-class _CaloriesCalculatorState extends State<_CaloriesCalculator> {
-  DateTime _day = dateOnly(DateTime.now());
-  final _c = <String, TextEditingController>{};
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    for (final c in _c.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  TextEditingController _ctl(String key) => _c[key] ??= TextEditingController();
-
-  void _load() {
-    final b = widget.store.bodyLogOn(_day);
-    String n(Object? v) {
-      final d = v is num ? v.toDouble() : null;
-      return d == null ? '' : fmtNum(d, d == d.roundToDouble() ? 0 : 1);
-    }
-
-    for (final k in mealNames.keys) {
-      final m = b?.meals[k];
-      _ctl('$k.kcal').text = n(m?['kcal']);
-      _ctl('$k.protein').text = n(m?['protein']);
-      _ctl('$k.food').text = (m?['food'] as String?) ?? '';
-    }
-    _ctl('exercise').text = n(b?.exercise);
-  }
-
-  void _save() {
-    final store = widget.store;
-    final b =
-        store.bodyLogOn(_day) ??
-        BodyLog(id: newId(), day: _day, updatedAt: DateTime.now().toUtc());
-    for (final k in mealNames.keys) {
-      final kcal = parseNum(_ctl('$k.kcal').text);
-      final protein = parseNum(_ctl('$k.protein').text);
-      final food = _ctl('$k.food').text.trim();
-      if (kcal == null && protein == null && food.isEmpty) {
-        b.meals.remove(k);
-      } else {
-        b.meals[k] = {
-          'kcal': ?kcal,
-          'protein': ?protein,
-          if (food.isNotEmpty) 'food': food,
-        };
-      }
-    }
-    b.exercise = parseNum(_ctl('exercise').text);
-    store.saveBodyLog(b);
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final b = widget.store.bodyLogOn(_day);
-    final eaten = b?.eaten;
-    final protein = b?.proteinGrams;
-    final net = b?.value(BodyMetric.calories);
-    InputDecoration deco(String hint, {String? suffix}) => InputDecoration(
-      hintText: hint,
-      suffixText: suffix,
-      isDense: true,
-      border: const OutlineInputBorder(),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-    );
-    Widget numField(String key, String hint, {String? suffix}) => SizedBox(
-      width: 78,
-      child: TextField(
-        controller: _ctl(key),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: const TextStyle(fontSize: 13),
-        decoration: deco(hint, suffix: suffix),
-        onChanged: (_) => _save(),
-      ),
-    );
-
-    return _Panel(
-      title: 'Calorias do dia',
-      trailing: TextButton.icon(
-        icon: const Icon(Icons.event_outlined, size: 18),
-        label: Text(
-          _day == dateOnly(DateTime.now()) ? 'Hoje' : fmtDateShort(_day),
-        ),
-        onPressed: () async {
-          final d = await showDatePicker(
-            context: context,
-            initialDate: _day,
-            firstDate: DateTime(2000),
-            lastDate: DateTime(2100),
-          );
-          if (d == null) return;
-          setState(() => _day = dateOnly(d));
-          _load();
-        },
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final e in mealNames.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 110,
-                    child: Text(e.value, style: const TextStyle(fontSize: 13)),
-                  ),
-                  numField('${e.key}.kcal', 'kcal'),
-                  const SizedBox(width: 6),
-                  numField('${e.key}.protein', 'P', suffix: 'g'),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: TextField(
-                      controller: _ctl('${e.key}.food'),
-                      style: const TextStyle(fontSize: 13),
-                      decoration: deco('O que comeste'),
-                      onChanged: (_) => _save(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Row(
-            children: [
-              const SizedBox(
-                width: 110,
-                child: Text('Exercício', style: TextStyle(fontSize: 13)),
-              ),
-              numField('exercise', 'kcal'),
-              const SizedBox(width: 8),
-              Text(
-                'gastas',
-                style: TextStyle(fontSize: 12, color: scheme.outline),
-              ),
-            ],
-          ),
-          const Divider(height: 20),
-          Wrap(
-            spacing: 18,
-            runSpacing: 4,
-            children: [
-              _Total('Comidas', eaten == null ? '—' : fmtNum(eaten, 0)),
-              _Total(
-                'Proteína',
-                protein == null ? '—' : '${fmtNum(protein, 0)} g',
-              ),
-              _Total(
-                'Total líquido',
-                net == null ? '—' : '${fmtNum(net, 0)} kcal',
-                strong: true,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Total extends StatelessWidget {
-  const _Total(this.label, this.value, {this.strong = false});
-
-  final String label;
-  final String value;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          color: Theme.of(context).colorScheme.outline,
-        ),
-      ),
-      Text(
-        value,
-        style: TextStyle(
-          fontSize: strong ? 18 : 15,
-          fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-        ),
-      ),
-    ],
-  );
 }
 
 /// Gráfico de linha simples (valores ao longo do tempo). Com [spark], só a

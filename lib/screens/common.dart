@@ -6,51 +6,50 @@ import '../models.dart';
 
 const locale = 'pt_PT';
 
+/// Uma cor por categoria. O índice é o que fica gravado no evento:
+/// acrescentar sempre no fim e nunca reaproveitar um índice retirado.
 const eventColors = <Color>[
-  Color(0xFF3F6FD9), // azul
-  Color(0xFF2E9E6B), // verde
-  Color(0xFFE0703A), // laranja
-  Color(0xFFE0201B), // vermelho
-  Color(0xFF8A56C9), // roxo
-  Color(0xFF5C6B7A), // cinzento
-  // Acrescentar sempre no fim: o índice é o que fica gravado no evento.
-  Color(0xFF6EC6F5), // azul claro
-  Color(0xFFF06292), // rosa (era cor de pele)
-  Color(0xFF0B8043), // verde escuro
-  Color(0xFF7986CB), // lilás
-  Color(0xFFE4007C), // fúcsia (forte)
-  Color(0xFFFFC400), // amarelo (forte)
-  Color(0xFF7B1E3A), // bordeaux
+  Color(0xFFF57C00), // 0 Corridas (laranja)
+  Color(0xFF2E9E6B), // 1 (retirada: verde)
+  Color(0xFF6C4FD1), // 2 BHOUT (roxo da marca)
+  Color(0xFF009FE3), // 3 ATEC (azul da marca)
+  Color(0xFFF2B600), // 4 Aniversários (dourado)
+  Color(0xFF5C6B7A), // 5 Ginásio (cinzento)
+  Color(0xFF7CB342), // 6 Bike (verde lima)
+  Color(0xFFE53935), // 7 Eventos meus (vermelho)
+  Color(0xFF0B8043), // 8 (retirada: verde escuro)
+  Color(0xFFC9BEF0), // 9 Férias e feriados (lilás)
+  Color(0xFFE4007C), // 10 (retirada: fúcsia)
+  Color(0xFFFFC400), // 11 (retirada: amarelo)
+  Color(0xFF7B1E3A), // 12 Casal (bordeaux)
+  Color(0xFF00796B), // 13 UNIPS / IPS (turquesa escuro)
+  Color(0xFF0B2E6F), // 14 PhD / FCT NOVA (azul-marinho)
 ];
 
+/// Nome da categoria de cada cor (aparece ao escolher a cor).
 const eventColorNames = [
-  'Azul',
+  'Corridas',
   'Verde',
-  'Laranja',
-  'Vermelho',
-  'Roxo',
-  'Cinzento',
-  'Azul claro',
-  'Rosa',
+  'BHOUT',
+  'ATEC',
+  'Aniversários',
+  'Ginásio',
+  'Bike',
+  'Eventos meus (jantares, consultas)',
   'Verde escuro',
-  'Lilás',
+  'Férias e feriados',
   'Fúcsia',
   'Amarelo',
-  'Bordeaux',
+  'Casal ❤️',
+  'UNIPS / IPS',
+  'PhD / FCT NOVA',
 ];
 
-/// Cor de um evento novo: verde escuro.
-const defaultEventColor = 8;
+/// Cor de um evento novo: "Eventos meus".
+const defaultEventColor = 7;
 
-/// Cores que já não se escolhem (os eventos com elas são mudados, ver
-/// `Store.migrateColors`): verde e azul claro.
-const retiredColors = {1, 6};
-
-/// Índices das cores que aparecem para escolher.
-final pickableColors = [
-  for (var i = 0; i < eventColors.length; i++)
-    if (!retiredColors.contains(i)) i,
-];
+/// Índices das cores que aparecem para escolher, por ordem de categoria.
+const pickableColors = [7, 12, 4, 9, 3, 13, 14, 2, 5, 0, 6];
 
 Color eventColor(int i) => eventColors[i.clamp(0, eventColors.length - 1)];
 

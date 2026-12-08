@@ -128,6 +128,7 @@ class SupabaseSync {
       'pages',
       'goals',
       'body_logs',
+      'foods',
     ]) {
       channel = channel.onPostgresChanges(
         event: PostgresChangeEvent.all,

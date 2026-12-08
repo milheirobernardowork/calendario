@@ -82,7 +82,7 @@ create table if not exists public.goals (
   progress integer not null default 0,
   done boolean not null default false,
   done_at timestamptz,
-  color integer not null default 8,
+  color integer not null default 7,
   steps jsonb not null default '[]'::jsonb,
   metric text,
   target numeric,
@@ -126,4 +126,32 @@ begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
   end loop;
+end $$;
+
+-- Produtos com informação nutricional (lista do Corpo).
+create table if not exists public.foods (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null default '',
+  category text not null default '',
+  kcal numeric,
+  protein numeric,
+  carbs numeric,
+  fat numeric,
+  price text not null default '',
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+do $$
+begin
+  alter table public.foods enable row level security;
+  drop policy if exists "own foods" on public.foods;
+  create policy "own foods" on public.foods for all to authenticated
+    using (user_id = auth.uid()) with check (user_id = auth.uid());
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'foods'
+  ) then
+    alter publication supabase_realtime add table public.foods;
+  end if;
 end $$;

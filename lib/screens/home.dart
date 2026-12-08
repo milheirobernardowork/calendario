@@ -325,7 +325,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         title: Text(_destinations[_tab].label),
         actions: [
           ListenableBuilder(
-            listenable: Listenable.merge([store, store.syncStatus]),
+            listenable: Listenable.merge([
+              store,
+              store.syncStatus,
+              store.missingTables,
+            ]),
             builder: (context, _) => _SyncIndicator(store: store),
           ),
           if (widget.onSignOut != null || updatesSupported)
@@ -517,14 +521,94 @@ class _SideNav extends StatelessWidget {
   }
 }
 
+/// Nome das tabelas para o utilizador, e o ficheiro SQL que as cria.
+const _tableInfo = {
+  'goals': ('Objetivos', 'supabase/objetivos.sql'),
+  'body_logs': ('Corpo (pesagens)', 'supabase/objetivos.sql'),
+  'foods': ('Produtos', 'supabase/produtos.sql'),
+};
+
 class _SyncIndicator extends StatelessWidget {
   const _SyncIndicator({required this.store});
 
   final Store store;
 
+  /// Explica o que falta no servidor e como resolver.
+  void _explainMissing(BuildContext context, Set<String> missing) {
+    final files = {
+      for (final t in missing) _tableInfo[t]?.$2 ?? 'supabase/upgrade.sql',
+    };
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        icon: const Icon(Icons.cloud_sync_outlined),
+        title: const Text('Falta preparar o servidor'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Estas partes estão guardadas só neste dispositivo, porque '
+              'ainda não existem no Supabase:',
+            ),
+            const SizedBox(height: 8),
+            for (final t in missing)
+              Text(
+                '•  ${_tableInfo[t]?.$1 ?? t}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            const SizedBox(height: 12),
+            const Text(
+              'Para resolver: no Supabase, abre o SQL Editor e corre:',
+            ),
+            const SizedBox(height: 6),
+            for (final f in files)
+              SelectableText(
+                f,
+                style: const TextStyle(fontFamily: 'monospace'),
+              ),
+            const SizedBox(height: 12),
+            const Text(
+              'Depois disso, tudo o que criaste aqui é enviado sozinho.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialog);
+              store.sync(full: true);
+            },
+            child: const Text('Já corri, tentar de novo'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final missing = store.missingTables.value;
+    if (missing.isNotEmpty && store.status != SyncStatus.localOnly) {
+      final names = [for (final t in missing) _tableInfo[t]?.$1 ?? t];
+      return IconButton(
+        tooltip:
+            'Sincronizado, exceto: ${names.join(', ')}. '
+            'Falta correr o SQL no Supabase. Toca para saber mais.',
+        icon: const Badge(
+          backgroundColor: Color(0xFFE0A000),
+          smallSize: 9,
+          child: Icon(Icons.cloud_sync_outlined),
+        ),
+        color: const Color(0xFFE0A000),
+        onPressed: () => _explainMissing(context, missing),
+      );
+    }
     final (icon, tip, color) = switch (store.status) {
       SyncStatus.localOnly => (
         Icons.cloud_off_outlined,

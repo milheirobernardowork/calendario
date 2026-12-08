@@ -12,7 +12,7 @@ create table if not exists public.goals (
   progress integer not null default 0,
   done boolean not null default false,
   done_at timestamptz,
-  color integer not null default 8,
+  color integer not null default 7,
   steps jsonb not null default '[]'::jsonb,
   metric text,
   target numeric,

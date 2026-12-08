@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
 import 'package:agenda/reminders.dart';
-import 'package:agenda/screens/body.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
@@ -410,8 +409,8 @@ void syncEfficiencyTests() {
       pc.saveTask(task('T$i'));
     }
     await settle(pc);
-    // Uma sincronização = 6 tabelas.
-    expect(server.partialFetches + server.fullFetches - before, 6);
+    // Uma sincronização = 7 tabelas.
+    expect(server.partialFetches + server.fullFetches - before, 7);
     expect(server.tables['tasks'], hasLength(5));
   });
 }
@@ -660,24 +659,31 @@ void reminderTests() {
 }
 
 void colorMigrationTests() {
-  test('cores retiradas: verde → bordeaux, azul claro → cor livre', () async {
+  test('cores por categoria: retiradas e pelo título', () async {
     final s = await device(null);
-    Event ev(int color) => Event(
+    Event ev(int color, String title) => Event(
       id: newId(),
-      title: 'E$color',
+      title: title,
+      color: color,
       start: DateTime(2026, 12, 10, 9),
       end: DateTime(2026, 12, 10, 10),
-      color: color,
       updatedAt: DateTime.now().toUtc(),
     );
-    s.saveEvent(ev(1));
-    s.saveEvent(ev(6));
-    s.saveEvent(ev(10)); // fúcsia já usada
-    s.migrateColors();
-    final colors = {for (final e in s.events) e.title: e.color};
-    expect(colors['E1'], 12);
-    expect(colors['E6'], 11); // amarelo: a primeira livre
-    expect(colors['E10'], 10);
+    final events = [
+      ev(1, 'Jantar Nena ❤️'), // verde → casal
+      ev(3, 'ATEC - Aulas'), // fica ATEC
+      ev(3, 'IPS - CIC'), // → UNIPS
+      ev(7, 'CSN PhD FCT'), // → PhD
+      ev(7, 'CSNena'), // fica
+      ev(10, 'Bike 🚴'), // → Bike
+      ev(8, 'GTA 6'), // verde escuro → eventos meus
+      ev(11, 'Algo'), // amarelo → aniversários
+    ];
+    for (final e in events) {
+      s.saveEvent(e);
+    }
+    s.migrateColors(byTitle: true);
+    expect([for (final e in events) e.color], [12, 3, 13, 14, 7, 6, 7, 4]);
   });
 }
 
@@ -685,7 +691,7 @@ void colorMigrationTests() {
 class OldServer extends FakeRemote {
   @override
   Future<List<Map<String, dynamic>>> fetchAll(String table) {
-    if (table == 'goals' || table == 'body_logs') {
+    if (table == 'goals' || table == 'body_logs' || table == 'foods') {
       throw MissingTableException(table);
     }
     return super.fetchAll(table);
@@ -758,20 +764,6 @@ void goalTests() {
     expect(b.values, {BodyMetric.weight: 90, BodyMetric.fat: 30});
   });
 
-  test('colar do Excel', () {
-    final rows = parseBodyRows(
-      'Date\tWeight (kg)\tFat (%)\n'
-      '2026-09-30 00:00:00\t88.75\t28\t60.75\t18.9\t3.25\n'
-      '01/10/2026\t88,35\t27,1\t61,09\t19,1\t3,28\t2150\n',
-    );
-    expect(rows, hasLength(2));
-    expect(rows[0].day, DateTime(2026, 9, 30));
-    expect(rows[0].values[BodyMetric.bone], 3.25);
-    expect(rows[1].day, DateTime(2026, 10, 1));
-    expect(rows[1].values[BodyMetric.weight], 88.35);
-    expect(rows[1].values[BodyMetric.calories], 2150);
-  });
-
   test(
     'sem as tabelas novas no servidor, o resto sincroniza sem erro',
     () async {
@@ -784,7 +776,10 @@ void goalTests() {
       await settle(pc);
       await pc.sync(full: true);
       expect(pc.status, SyncStatus.synced);
-      expect(pc.missingTables, containsAll(['goals', 'body_logs']));
+      expect(
+        pc.missingTables.value,
+        containsAll(['goals', 'body_logs', 'foods']),
+      );
       expect(server.tables['tasks'], hasLength(1));
       expect(pc.goals.single.dirty, isTrue);
     },

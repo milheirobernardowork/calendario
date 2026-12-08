@@ -560,6 +560,14 @@ class _EventEditScreenState extends State<EventEditScreen> {
                 ),
             ],
           ),
+          const SizedBox(height: 6),
+          Text(
+            eventColorNames[_color],
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 16),
           _categoryRow(),
           const SizedBox(height: 16),

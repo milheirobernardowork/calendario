@@ -41,7 +41,8 @@ class Store extends ChangeNotifier {
     _load();
     _ensureCorridas();
     purgeDoneTasks();
-    migrateColors();
+    // Sem servidor (ou antes de sincronizar) já muda o que há localmente.
+    migrateColors(byTitle: _prefs.getBool(_recoloredKey) != true);
   }
 
   static const _tombstoneLifetime = Duration(days: 30);
@@ -53,9 +54,10 @@ class Store extends ChangeNotifier {
   final Map<String, WorkPage> _pages = {};
   final Map<String, Goal> _goals = {};
   final Map<String, BodyLog> _bodyLogs = {};
+  final Map<String, Food> _foods = {};
 
   /// Tabelas que faltam no servidor (ver [MissingTableException]).
-  final missingTables = <String>{};
+  final missingTables = ValueNotifier<Set<String>>(const {});
 
   Remote? _remote;
   bool _syncing = false;
@@ -91,7 +93,8 @@ class Store extends ChangeNotifier {
       _categories.values.where((c) => c.dirty).length +
       _pages.values.where((p) => p.dirty).length +
       _goals.values.where((g) => g.dirty).length +
-      _bodyLogs.values.where((b) => b.dirty).length;
+      _bodyLogs.values.where((b) => b.dirty).length +
+      _foods.values.where((f) => f.dirty).length;
 
   /// Liga (ou desliga, com `null`) o servidor.
   set remote(Remote? r) {
@@ -192,6 +195,8 @@ class Store extends ChangeNotifier {
       ? 'goals'
       : identical(map, _bodyLogs)
       ? 'body_logs'
+      : identical(map, _foods)
+      ? 'foods'
       : 'categories';
 
   void _persistSoon(Iterable<String> keys) {
@@ -434,6 +439,22 @@ class Store extends ChangeNotifier {
     _put(_bodyLogs, b);
   }
 
+  /// Produtos, por grupo e nome.
+  List<Food> get foods =>
+      _foods.values.where((f) => !f.isDeleted).toList()..sort(
+        (a, b) => a.category != b.category
+            ? normalizeText(a.category).compareTo(normalizeText(b.category))
+            : normalizeText(a.name).compareTo(normalizeText(b.name)),
+      );
+
+  void saveFood(Food f) => _put(_foods, f);
+  void deleteFood(Food f) => _put(_foods, f, delete: true);
+
+  void restoreFood(Food f) {
+    f.deletedAt = null;
+    _put(_foods, f);
+  }
+
   /// Último valor registado de uma medida (e o dia).
   ({double value, DateTime day})? latest(BodyMetric m) {
     for (final b in bodyLogs.reversed) {
@@ -525,44 +546,39 @@ class Store extends ChangeNotifier {
     saveTask(t);
   }
 
-  /// Cores retiradas: verde (1) passa a bordeaux (12); azul claro (6)
-  /// passa para a primeira cor que nenhum evento use. Corre depois de uma
-  /// sincronização completa (para contar com todos os eventos).
-  void migrateColors() {
-    const verde = 1, azulClaro = 6, bordeaux = 12;
-    final live = _events.values.where((e) => !e.isDeleted).toList();
-    final pages = _pages.values.where((p) => !p.isDeleted).toList();
-    if (!live.any((e) => e.color == verde || e.color == azulClaro) &&
-        !pages.any((p) => p.color == verde || p.color == azulClaro)) {
-      return;
-    }
-    final used = {for (final e in live) e.color};
-    // Fúcsia, amarelo e depois as outras (nunca a dos feriados nem a
-    // predefinida).
-    const candidates = [10, 11, 0, 2, 3, 4, 5, 7, 12];
-    final free = candidates.firstWhere(
-      (c) => !used.contains(c),
-      orElse: () => 11,
-    );
-    for (final e in live) {
-      if (e.color == verde) {
-        e.color = bordeaux;
-        _put(_events, e);
-      } else if (e.color == azulClaro) {
-        e.color = free;
+  /// Cores retiradas passam para a cor que as substitui. Uma vez por
+  /// dispositivo (depois de ter todos os dados do servidor), os eventos
+  /// de ATEC, UNIPS, PhD e Bike passam também para a cor da sua categoria,
+  /// pelo título.
+  void migrateColors({bool byTitle = false, bool remember = false}) {
+    for (final e in _events.values.toList()) {
+      if (e.isDeleted) continue;
+      final to =
+          (byTitle ? recolorByTitle(e.color, e.title) : null) ??
+          retiredColors[e.color];
+      if (to != null && to != e.color) {
+        e.color = to;
         _put(_events, e);
       }
     }
-    for (final p in pages) {
-      if (p.color == verde) {
-        p.color = bordeaux;
-        _put(_pages, p);
-      } else if (p.color == azulClaro) {
-        p.color = free;
+    for (final p in _pages.values.toList()) {
+      final to = retiredColors[p.color];
+      if (!p.isDeleted && to != null) {
+        p.color = to;
         _put(_pages, p);
       }
     }
+    for (final g in _goals.values.toList()) {
+      final to = retiredColors[g.color];
+      if (!g.isDeleted && to != null) {
+        g.color = to;
+        _put(_goals, g);
+      }
+    }
+    if (byTitle && remember) _prefs.setBool(_recoloredKey, true);
   }
+
+  static const _recoloredKey = 'colors_by_category_v1';
 
   /// As tarefas concluídas são eliminadas (inclui as antigas, que ficaram
   /// marcadas como concluídas antes desta regra).
@@ -634,6 +650,10 @@ class Store extends ChangeNotifier {
         for (final b in _bodyLogs.values)
           if (!b.isDeleted) b.toRemote(),
       ],
+      'foods': [
+        for (final f in _foods.values)
+          if (!f.isDeleted) f.toRemote(),
+      ],
     };
   }
 
@@ -661,6 +681,7 @@ class Store extends ChangeNotifier {
     load('pages', _pages, WorkPage.fromJson);
     load('goals', _goals, Goal.fromJson);
     load('body_logs', _bodyLogs, BodyLog.fromJson);
+    load('foods', _foods, Food.fromJson);
     _persistSoon(_tables);
     notifyListeners();
     _syncSoon();
@@ -674,6 +695,7 @@ class Store extends ChangeNotifier {
     _pages.clear();
     _goals.clear();
     _bodyLogs.clear();
+    _foods.clear();
     _ensureCorridas();
     _unsaved.addAll(_tables);
     await flush();
@@ -706,6 +728,7 @@ class Store extends ChangeNotifier {
     read('pages', _pages, WorkPage.fromJson);
     read('goals', _goals, Goal.fromJson);
     read('body_logs', _bodyLogs, BodyLog.fromJson);
+    read('foods', _foods, Food.fromJson);
   }
 
   /// Nomes das tabelas (iguais às chaves da cópia local).
@@ -716,6 +739,7 @@ class Store extends ChangeNotifier {
     'pages',
     'goals',
     'body_logs',
+    'foods',
   ];
 
   Map<String, Record> _mapOf(String key) => switch (key) {
@@ -724,6 +748,7 @@ class Store extends ChangeNotifier {
     'categories' => _categories,
     'pages' => _pages,
     'goals' => _goals,
+    'foods' => _foods,
     _ => _bodyLogs,
   };
 
@@ -760,6 +785,7 @@ class Store extends ChangeNotifier {
       // Cada tabela à parte: se uma falhar (ex.: ainda não existe no
       // servidor), as outras sincronizam na mesma.
       Object? failure;
+      final missing = {...missingTables.value};
       Future<void> table<T extends Record>(
         String name,
         Map<String, T> local,
@@ -769,10 +795,10 @@ class Store extends ChangeNotifier {
           if (await _syncTable(remote, name, local, parse, full)) {
             changed.add(name);
           }
-          missingTables.remove(name);
+          missing.remove(name);
         } on MissingTableException {
           // Falta correr o SQL: fica tudo guardado só aqui, sem dar erro.
-          missingTables.add(name);
+          missing.add(name);
         } catch (e) {
           failure ??= e;
         }
@@ -784,10 +810,17 @@ class Store extends ChangeNotifier {
       await table('pages', _pages, WorkPage.fromJson);
       await table('goals', _goals, Goal.fromJson);
       await table('body_logs', _bodyLogs, BodyLog.fromJson);
+      await table('foods', _foods, Food.fromJson);
+      if (!setEquals(missing, missingTables.value)) {
+        missingTables.value = missing;
+      }
       if (failure != null) throw failure!;
       if (full) {
         _lastFullSync = DateTime.now();
-        scheduleMicrotask(migrateColors);
+        final byTitle = _prefs.getBool(_recoloredKey) != true;
+        scheduleMicrotask(
+          () => migrateColors(byTitle: byTitle, remember: true),
+        );
         // Concluídas que tenham vindo de outro dispositivo.
         if (_tasks.values.any((t) => t.done && !t.isDeleted)) {
           scheduleMicrotask(purgeDoneTasks);

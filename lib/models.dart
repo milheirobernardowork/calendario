@@ -62,6 +62,34 @@ String _ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
+/// Cores (índices de `eventColors`) que já não se escolhem, e para onde
+/// passam os eventos e páginas que as tinham (ver `Store.migrateColors`).
+const retiredColors = {1: 12, 8: 7, 10: 7, 11: 4};
+
+/// Índices das cores por categoria (os usados nas migrações).
+const colorBike = 6, colorIps = 13, colorPhd = 14;
+
+final _ipsTitle = RegExp(r'^\s*(UN)?IPS\b', caseSensitive: false);
+final _phdTitle = RegExp(
+  r'\b(PhD|FCT|NOVA|Doutoramento|Doctoral|CSN)\b',
+  caseSensitive: false,
+);
+final _bikeTitle = RegExp(r'bike|bicicleta|🚴', caseSensitive: false);
+
+/// Nova cor de um evento com [color] e [title], quando as categorias
+/// passaram a ter cores próprias (ATEC, UNIPS e PhD estavam todos a
+/// vermelho; a Bike tinha passado para fúcsia). `null` = fica igual.
+int? recolorByTitle(int color, String title) {
+  if (color == 3 && _ipsTitle.hasMatch(title)) return colorIps;
+  if ((color == 3 || color == 7 || color == 8) && _phdTitle.hasMatch(title)) {
+    return colorPhd;
+  }
+  if ((color == 10 || color == 11) && _bikeTitle.hasMatch(title)) {
+    return colorBike;
+  }
+  return null;
+}
+
 /// Regra de repetição de um evento.
 class Recurrence {
   const Recurrence({
@@ -701,7 +729,7 @@ class Goal extends Record {
     this.progress = 0,
     this.done = false,
     this.doneAt,
-    this.color = 8,
+    this.color = 7,
     List<Map<String, dynamic>>? steps,
     this.metric,
     this.target,
@@ -770,7 +798,7 @@ class Goal extends Record {
       progress: (j['progress'] as num?)?.toInt() ?? 0,
       done: j['done'] as bool? ?? false,
       doneAt: _utc(j['done_at']),
-      color: (j['color'] as num?)?.toInt() ?? 8,
+      color: (j['color'] as num?)?.toInt() ?? 7,
       steps: [
         for (final s in (j['steps'] as List? ?? const []))
           Map<String, dynamic>.from(s as Map),
@@ -802,6 +830,68 @@ class Goal extends Record {
     'target': target,
     'baseline': baseline,
     'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
+    'deleted_at': deletedAt?.toIso8601String(),
+  };
+}
+
+/// Produto com informação nutricional (lista de produtos do Corpo).
+class Food extends Record {
+  Food({
+    required super.id,
+    this.name = '',
+    this.category = '',
+    this.kcal,
+    this.protein,
+    this.carbs,
+    this.fat,
+    this.price = '',
+    required super.updatedAt,
+    super.deletedAt,
+    super.dirty,
+  });
+
+  String name;
+
+  /// Grupo (ex.: "Barras proteína", "Snacks").
+  String category;
+  double? kcal;
+  double? protein;
+  double? carbs;
+  double? fat;
+
+  /// Preço como foi escrito (ex.: "1€", "0.45€", "« 1€").
+  String price;
+
+  /// Calorias por grama de proteína: quanto mais baixo, melhor.
+  double? get ratio => kcal == null || protein == null || protein! <= 0
+      ? null
+      : kcal! / protein!;
+
+  factory Food.fromJson(Map<String, dynamic> j) => Food(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    category: j['category'] as String? ?? '',
+    kcal: _num(j['kcal']),
+    protein: _num(j['protein']),
+    carbs: _num(j['carbs']),
+    fat: _num(j['fat']),
+    price: j['price'] as String? ?? '',
+    updatedAt: _utc(j['updated_at'])!,
+    deletedAt: _utc(j['deleted_at']),
+    dirty: j['dirty'] as bool? ?? false,
+  );
+
+  @override
+  Map<String, dynamic> toRemote() => {
+    'id': id,
+    'name': name,
+    'category': category,
+    'kcal': kcal,
+    'protein': protein,
+    'carbs': carbs,
+    'fat': fat,
+    'price': price,
     'updated_at': updatedAt.toIso8601String(),
     'deleted_at': deletedAt?.toIso8601String(),
   };

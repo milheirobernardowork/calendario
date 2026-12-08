@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -789,16 +790,29 @@ class _PageEditorState extends State<_PageEditor> {
     super.dispose();
   }
 
-  /// Grava meio segundo depois da última alteração.
+  /// Grava 1,5 s depois de parar de escrever (e não a cada tecla).
   void _changed() {
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 600), _save);
+    _saveTimer = Timer(const Duration(milliseconds: 1500), _save);
   }
 
+  /// Conteúdo tal como foi gravado da última vez. Mover o cursor ou
+  /// clicar num campo também avisa os ouvintes, mas não muda nada: nesses
+  /// casos não se grava nem se envia a página.
+  late String _saved = _snapshot(widget.page.title.trim(), widget.page.blocks);
+
+  static String _snapshot(String title, List<Map<String, dynamic>> blocks) =>
+      jsonEncode({'t': title, 'b': blocks});
+
   void _save() {
+    final title = _title.text.trim();
+    final blocks = [for (final b in _blocks) b.toJson()];
+    final now = _snapshot(title, blocks);
+    if (now == _saved) return;
+    _saved = now;
     final p = widget.page;
-    p.title = _title.text.trim();
-    p.blocks = [for (final b in _blocks) b.toJson()];
+    p.title = title;
+    p.blocks = blocks;
     widget.store.savePage(p);
   }
 
