@@ -28,6 +28,22 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   Store get store => widget.store;
 
+  @override
+  void initState() {
+    super.initState();
+    newItemRequests.addListener(_onNewRequest);
+  }
+
+  @override
+  void dispose() {
+    newItemRequests.removeListener(_onNewRequest);
+    super.dispose();
+  }
+
+  void _onNewRequest() {
+    if (newItemRequests.tab == 3) _newPage();
+  }
+
   void _newPage({String? folder}) {
     final current = store.pageById(_selected);
     final inFolder = folder ?? current?.folder ?? '';
@@ -367,16 +383,17 @@ class _WorkspacePageState extends State<WorkspacePage> {
               SizedBox(width: 270, child: _sidebar(context)),
               const VerticalDivider(width: 1),
               Expanded(
-                child:
-                    editor ??
-                    Center(
-                      child: Text(
-                        'Escolhe ou cria uma página',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline,
+                child: editor != null
+                    // Em monitores largos, o texto não estica até ao fim.
+                    ? Centered(maxWidth: 1150, child: editor)
+                    : Center(
+                        child: Text(
+                          'Escolhe ou cria uma página',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
                         ),
                       ),
-                    ),
               ),
             ],
           );

@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../store.dart';
@@ -10,6 +11,9 @@ import 'dart:io' show File;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backups.dart';
+import '../settings.dart';
+import 'common.dart' show newItemRequests, dialogWidth;
+import 'settings_page.dart';
 import '../home_widget_sync.dart';
 import '../updates.dart';
 import 'event_edit.dart';
@@ -36,7 +40,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  int _tab = 0;
+  int _tab = AppSettings.instance.startTab.clamp(0, 4);
   DateTime _selectedDay = dateOnly(DateTime.now());
 
   Store get store => widget.store;
@@ -45,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onKey);
     HomeWidgetSync.openTasks.addListener(_openTasks);
     if (HomeWidgetSync.openTasks.value > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _goTab(1));
@@ -83,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (dialog, setInner) => AlertDialog(
           title: const Text('Cópias de segurança'),
           content: SizedBox(
-            width: 420,
+            width: dialogWidth(dialog, 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     HomeWidgetSync.openTasks.removeListener(_openTasks);
     super.dispose();
   }
@@ -243,6 +249,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.detached) {
       store.flush();
     }
+  }
+
+  /// Atalhos do computador: Ctrl+1…5 muda de separador, Ctrl+N cria.
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || !HardwareKeyboard.instance.isControlPressed) {
+      return false;
+    }
+    // Só no ecrã principal (não com um editor ou janela por cima).
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return false;
+    }
+    const digits = [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+    ];
+    final i = digits.indexOf(e.logicalKey);
+    if (i >= 0) {
+      _goTab(i);
+      return true;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.keyN) {
+      if (_tab >= 3) {
+        newItemRequests.request(_tab);
+      } else {
+        _add();
+      }
+      return true;
+    }
+    return false;
   }
 
   /// O widget de tarefas pediu para abrir a página Tarefas.
@@ -332,42 +370,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ]),
             builder: (context, _) => _SyncIndicator(store: store),
           ),
-          if (widget.onSignOut != null || updatesSupported)
-            PopupMenuButton<String>(
-              onSelected: (v) => switch (v) {
-                'update' => _checkUpdates(),
-                'backup' => _showBackups(),
-                _ => _confirmSignOut(),
-              },
-              itemBuilder: (context) => [
-                if (widget.userEmail != null)
-                  PopupMenuItem(enabled: false, child: Text(widget.userEmail!)),
-                if (updatesSupported) ...[
-                  PopupMenuItem(
-                    enabled: false,
-                    child: Text(
-                      buildTime == null
-                          ? 'Versão ${_version ?? '…'}'
-                          : 'Versão ${_version ?? '…'}\n'
-                                'criada a ${fmtBuildDate(buildTime!)}',
-                    ),
+          PopupMenuButton<String>(
+            onSelected: (v) => switch (v) {
+              'update' => _checkUpdates(),
+              'backup' => _showBackups(),
+              'settings' => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+              ),
+              _ => _confirmSignOut(),
+            },
+            itemBuilder: (context) => [
+              if (widget.userEmail != null)
+                PopupMenuItem(enabled: false, child: Text(widget.userEmail!)),
+              if (updatesSupported) ...[
+                PopupMenuItem(
+                  enabled: false,
+                  child: Text(
+                    buildTime == null
+                        ? 'Versão ${_version ?? '…'}'
+                        : 'Versão ${_version ?? '…'}\n'
+                              'criada a ${fmtBuildDate(buildTime!)}',
                   ),
-                  const PopupMenuItem(
-                    value: 'update',
-                    child: Text('Procurar atualizações'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'backup',
-                    child: Text('Cópias de segurança'),
-                  ),
-                ],
-                if (widget.onSignOut != null)
-                  const PopupMenuItem(
-                    value: 'out',
-                    child: Text('Terminar sessão'),
-                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'update',
+                  child: Text('Procurar atualizações'),
+                ),
+                const PopupMenuItem(
+                  value: 'backup',
+                  child: Text('Cópias de segurança'),
+                ),
               ],
-            ),
+              const PopupMenuItem(value: 'settings', child: Text('Definições')),
+              if (widget.onSignOut != null)
+                const PopupMenuItem(
+                  value: 'out',
+                  child: Text('Terminar sessão'),
+                ),
+            ],
+          ),
         ],
       ),
       body: wide
@@ -384,6 +425,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : NavigationBar(
               selectedIndex: _tab,
               onDestinationSelected: _goTab,
+              // Com 5 separadores, só o escolhido mostra o nome.
+              labelBehavior:
+                  NavigationDestinationLabelBehavior.onlyShowSelected,
               destinations: [
                 for (final d in _destinations)
                   NavigationDestination(

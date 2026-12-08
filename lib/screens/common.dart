@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
+import '../settings.dart';
 
 const locale = 'pt_PT';
 
@@ -21,7 +22,7 @@ const eventColors = <Color>[
   Color(0xFFC9BEF0), // 9 Férias e feriados (lilás)
   Color(0xFFE4007C), // 10 (retirada: fúcsia)
   Color(0xFFFFC400), // 11 (retirada: amarelo)
-  Color(0xFF7B1E3A), // 12 Casal (bordeaux)
+  Color(0xFF7B1E3A), // 12 Nena (bordeaux)
   Color(0xFF00796B), // 13 UNIPS / IPS (turquesa escuro)
   Color(0xFF0B2E6F), // 14 PhD / FCT NOVA (azul-marinho)
 ];
@@ -40,13 +41,16 @@ const eventColorNames = [
   'Férias e feriados',
   'Fúcsia',
   'Amarelo',
-  'Casal ❤️',
+  '❤️ Nena',
   'UNIPS / IPS',
   'PhD / FCT NOVA',
 ];
 
-/// Cor de um evento novo: "Eventos meus".
-const defaultEventColor = 7;
+/// Cor de um evento novo (nas Definições; por omissão "Eventos meus").
+int get defaultEventColor {
+  final c = AppSettings.instance.defaultColor;
+  return pickableColors.contains(c) ? c : 7;
+}
 
 /// Índices das cores que aparecem para escolher, por ordem de categoria.
 const pickableColors = [7, 12, 4, 9, 3, 13, 14, 2, 5, 0, 6];
@@ -98,6 +102,14 @@ Color onColor(Color background) => background.computeLuminance() > 0.45
     ? const Color(0xFF1B2230)
     : Colors.white;
 
+/// Escala da letra dos eventos no calendário: segue o tamanho de letra do
+/// sistema (até 30% maior, para caber no bloco) e a escolha das Definições.
+TextScaler eventTextScaler(BuildContext context) {
+  final system = MediaQuery.textScalerOf(context).scale(10) / 10;
+  final f = system.clamp(1.0, 1.3) * AppSettings.instance.eventText;
+  return TextScaler.linear(f);
+}
+
 /// Bloco de um evento dentro de um dia (grelha do mês e painel da semana).
 class EventChipBox extends StatelessWidget {
   const EventChipBox({
@@ -145,7 +157,7 @@ class EventChipBox extends StatelessWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.clip,
-        textScaler: TextScaler.noScaling,
+        textScaler: eventTextScaler(context),
         style: TextStyle(
           // No telemóvel, letra mais pequena para caber mais do nome.
           fontSize: compact ? 9 : 12,
@@ -266,4 +278,42 @@ class _StoreListenerState extends State<StoreListener> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context);
+}
+
+/// Pedidos de "novo" (Ctrl+N) para separadores que têm os seus próprios
+/// botões (Workspace e Objetivos).
+class NewItemRequests extends ChangeNotifier {
+  int tab = -1;
+
+  void request(int t) {
+    tab = t;
+    notifyListeners();
+  }
+}
+
+final newItemRequests = NewItemRequests();
+
+/// Fundo vermelho com caixote do lixo, ao deslizar um item para o apagar.
+class SwipeDeleteBackground extends StatelessWidget {
+  const SwipeDeleteBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 20),
+      color: scheme.errorContainer,
+      child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+    );
+  }
+}
+
+/// Largura de uma janela: [base] no portátil, mais larga em monitores
+/// grandes, e nunca mais do que o ecrã do telemóvel.
+double dialogWidth(BuildContext context, double base) {
+  final w = MediaQuery.sizeOf(context).width;
+  if (w >= 1600) return base * 1.3;
+  if (w >= 1200) return base * 1.15;
+  return base.clamp(0, w - 48);
 }

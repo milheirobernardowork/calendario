@@ -33,30 +33,85 @@ class _GoalsPageState extends State<GoalsPage> {
   int _view = 0;
 
   @override
+  void initState() {
+    super.initState();
+    newItemRequests.addListener(_onNewRequest);
+  }
+
+  @override
+  void dispose() {
+    newItemRequests.removeListener(_onNewRequest);
+    super.dispose();
+  }
+
+  void _onNewRequest() {
+    if (newItemRequests.tab == 4) _new();
+  }
+
+  /// Novo objetivo (vista Objetivos) ou nova pesagem (vista Corpo).
+  void _new() {
+    if (_view == 1) {
+      editBodyLog(context, widget.store);
+      return;
+    }
+    openGoalEditor(
+      context,
+      widget.store,
+      goal: Goal(id: newId(), updatedAt: DateTime.now().toUtc()),
+      isNew: true,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // No telemóvel, um botão "+" sempre à mão.
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final page = _page(context);
+    if (!phone) return page;
+    return Stack(
+      children: [
+        page,
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton.extended(
+            heroTag: 'goals-fab',
+            onPressed: _new,
+            icon: const Icon(Icons.add),
+            label: Text(_view == 1 ? 'Pesagem' : 'Objetivo'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: 0,
-                  icon: Icon(Icons.flag_outlined),
-                  label: Text('Objetivos'),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  icon: Icon(Icons.monitor_weight_outlined),
-                  label: Text('Corpo'),
-                ),
-              ],
-              selected: {_view},
-              onSelectionChanged: (s) => setState(() => _view = s.first),
+        Centered(
+          maxWidth: 1200,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    icon: Icon(Icons.flag_outlined),
+                    label: Text('Objetivos'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    icon: Icon(Icons.monitor_weight_outlined),
+                    label: Text('Corpo'),
+                  ),
+                ],
+                selected: {_view},
+                onSelectionChanged: (s) => setState(() => _view = s.first),
+              ),
             ),
           ),
         ),
@@ -154,20 +209,23 @@ class _GoalsBoard extends StatelessWidget {
           builder: (context, box) {
             final summary = _Summary(store: store, open: open, done: done);
             if (box.maxWidth >= 760) {
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  summary,
-                  const SizedBox(height: 14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: goalsColumn),
-                      const SizedBox(width: 16),
-                      Expanded(flex: 2, child: ideasColumn),
-                    ],
-                  ),
-                ],
+              return Centered(
+                maxWidth: 1200,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    summary,
+                    const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: goalsColumn),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 2, child: ideasColumn),
+                      ],
+                    ),
+                  ],
+                ),
               );
             }
             return ListView(

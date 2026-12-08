@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'holidays.dart';
 import 'models.dart';
+import 'settings.dart';
 import 'store.dart';
 
 /// Lembretes: 30 e 15 minutos antes de cada evento com hora, e às 9h30 e
@@ -23,11 +24,15 @@ class Reminders {
   Timer? _debounce;
   var _exact = false;
 
-  /// Avisos antes de cada evento.
-  static const _leads = [Duration(minutes: 30), Duration(minutes: 15)];
+  /// Avisos antes de cada evento (nas Definições; por omissão 30 e 15 min).
+  static List<Duration> get _leads => AppSettings.instance.eventReminders
+      ? [for (final m in AppSettings.instance.leads) Duration(minutes: m)]
+      : const [];
 
-  /// Horas dos avisos das tarefas do dia.
-  static const _taskTimes = [(9, 30), (21, 30)];
+  /// Horas dos avisos das tarefas do dia (por omissão 9h30 e 21h30).
+  static List<(int, int)> get _taskTimes => AppSettings.instance.taskReminders
+      ? AppSettings.instance.taskTimes
+      : const [];
   static const _horizon = 30; // dias
   static const _max = 300; // o Android aceita até 500 alarmes por app
 
@@ -56,6 +61,7 @@ class Reminders {
         _exact = await android.canScheduleExactNotifications() ?? false;
       }
       store.addListener(_soon);
+      AppSettings.instance.addListener(_soon);
       _soon();
     } catch (e) {
       debugPrint('Notificações indisponíveis: $e');
@@ -95,7 +101,8 @@ class Reminders {
             out.add((
               at: at,
               title: e.title,
-              body: 'Começa daqui a ${lead.inMinutes} minutos, às ${hm(start)}',
+              body:
+                  'Começa daqui a ${fmtLead(lead.inMinutes)}, às ${hm(start)}',
               channel: 'events',
             ));
           }
@@ -136,8 +143,8 @@ class Reminders {
               tasks ? 'tarefas' : 'lembretes',
               tasks ? 'Tarefas do dia' : 'Lembretes de eventos',
               channelDescription: tasks
-                  ? 'Às 9h30 e às 21h30, as tarefas desse dia'
-                  : '30 e 15 minutos antes de cada evento',
+                  ? 'Resumo das tarefas desse dia'
+                  : 'Antes de cada evento',
               importance: Importance.high,
               priority: Priority.high,
             ),

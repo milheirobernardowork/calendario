@@ -94,6 +94,7 @@ class _BodyDashboardState extends State<BodyDashboard> {
         final logs = _inPeriod(all);
         final scheme = Theme.of(context).colorScheme;
         final text = Theme.of(context).textTheme;
+        final phone = MediaQuery.sizeOf(context).width < 600;
 
         final header = Wrap(
           spacing: 8,
@@ -110,11 +111,13 @@ class _BodyDashboardState extends State<BodyDashboard> {
               selected: {_days},
               onSelectionChanged: (s) => setState(() => _days = s.first),
             ),
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Pesagem'),
-              onPressed: () => editBodyLog(context, store),
-            ),
+            // No telemóvel há o botão "+ Pesagem" em baixo.
+            if (!phone)
+              FilledButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('Pesagem'),
+                onPressed: () => editBodyLog(context, store),
+              ),
           ],
         );
 
@@ -179,7 +182,13 @@ class _BodyDashboardState extends State<BodyDashboard> {
           ),
           const SizedBox(height: 40),
         ];
-        return ListView(padding: const EdgeInsets.all(16), children: children);
+        return Centered(
+          maxWidth: 1200,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: children,
+          ),
+        );
       },
     );
   }
@@ -313,8 +322,65 @@ class _SummaryTable extends StatelessWidget {
 
   final List<BodyLog> logs;
 
+  /// No telemóvel: um cartão por medida, sem deslizar para o lado.
+  Widget _phone(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    String v(double? x, BodyMetric m) =>
+        x == null ? '—' : fmtNum(x, m.decimals);
+    Widget pair(String k, String val, {Color? color}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(k, style: TextStyle(fontSize: 11, color: scheme.outline)),
+        Text(
+          val,
+          style: TextStyle(fontWeight: FontWeight.w600, color: color),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final m in BodyMetric.values)
+          if (!MetricStats(m, logs).isEmpty)
+            () {
+              final s = MetricStats(m, logs);
+              final d = s.points.length > 1 ? s.latest! - s.first! : null;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${m.label} (${m.unit})',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 18,
+                      runSpacing: 6,
+                      children: [
+                        pair('Último', v(s.latest, m)),
+                        pair(
+                          'Desde o início',
+                          d == null ? '—' : fmtChange(m, d),
+                          color: d == null ? null : changeColor(m, d),
+                        ),
+                        pair('Mín.', v(s.min, m)),
+                        pair('Máx.', v(s.max, m)),
+                        pair('Média', v(s.average, m)),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < 600) return _phone(context);
     final scheme = Theme.of(context).colorScheme;
     const head = [
       'Medida',
@@ -397,12 +463,62 @@ class _History extends StatelessWidget {
   final Store store;
   final List<BodyLog> logs;
 
+  void _delete(BuildContext context, BodyLog b) {
+    store.deleteBodyLog(b);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Registo eliminado.'),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () => store.restoreBodyLog(b),
+          ),
+        ),
+      );
+  }
+
+  /// No telemóvel: um cartão por dia; desliza para o lado para eliminar.
+  Widget _phone(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        for (final b in logs)
+          Dismissible(
+            key: ValueKey(b.id),
+            direction: DismissDirection.endToStart,
+            background: const SwipeDeleteBackground(),
+            onDismissed: (_) => _delete(context, b),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              title: Text(
+                '${fmtDateShort(b.day)} ${b.day.year}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                [
+                  for (final m in BodyMetric.values)
+                    if (b.value(m) != null)
+                      '${m.label} ${fmtNum(b.value(m)!, m.decimals)}'
+                          '${m.unit == '%' ? '%' : ' ${m.unit}'}',
+                  if (b.note.isNotEmpty) b.note,
+                ].join(' · '),
+              ),
+              trailing: Icon(Icons.chevron_right, color: scheme.outline),
+              onTap: () => editBodyLog(context, store, log: b),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (logs.isEmpty) {
       return Text('Sem registos.', style: TextStyle(color: scheme.outline));
     }
+    if (MediaQuery.sizeOf(context).width < 600) return _phone(context);
     Widget cell(String s, {bool bold = false, Color? color}) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       child: Text(
@@ -464,20 +580,7 @@ class _History extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       iconSize: 18,
                       icon: const Icon(Icons.delete_outline),
-                      onPressed: () {
-                        store.deleteBodyLog(b);
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(
-                              content: const Text('Registo eliminado.'),
-                              action: SnackBarAction(
-                                label: 'Desfazer',
-                                onPressed: () => store.restoreBodyLog(b),
-                              ),
-                            ),
-                          );
-                      },
+                      onPressed: () => _delete(context, b),
                     ),
                   ],
                 ),
@@ -515,7 +618,7 @@ Future<void> editBodyLog(
       builder: (dialog, setInner) => AlertDialog(
         title: Text(log == null ? 'Nova pesagem' : 'Editar registo'),
         content: SizedBox(
-          width: 380,
+          width: dialogWidth(dialog, 400),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -539,6 +642,8 @@ Future<void> editBodyLog(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: TextField(
                       controller: e.value,
+                      autofocus: e.key == BodyMetric.weight,
+                      textInputAction: TextInputAction.next,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                         signed: true,
@@ -553,6 +658,8 @@ Future<void> editBodyLog(
                   ),
                 TextField(
                   controller: note,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => Navigator.pop(dialog, true),
                   decoration: const InputDecoration(
                     labelText: 'Notas',
                     border: OutlineInputBorder(),

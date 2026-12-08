@@ -14,6 +14,7 @@ import 'config.dart';
 import 'home_widget_sync.dart';
 import 'localizations.dart';
 import 'reminders.dart';
+import 'settings.dart';
 import 'screens/home.dart';
 import 'screens/login.dart';
 import 'store.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting(appLocale);
   final prefs = await SharedPreferences.getInstance();
+  AppSettings.instance = AppSettings(prefs);
   final store = Store(prefs);
 
   SupabaseClient? client;
@@ -67,11 +69,19 @@ class AgendaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppSettings.instance,
+      builder: (context, _) => _app(),
+    );
+  }
+
+  Widget _app() {
     return MaterialApp(
       title: 'WolfCal',
       debugShowCheckedModeBanner: false,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
+      themeMode: AppSettings.instance.theme,
       locale: const Locale('pt', 'PT'),
       supportedLocales: const [Locale('pt', 'PT')],
       localizationsDelegates: const [

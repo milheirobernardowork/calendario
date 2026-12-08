@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'body.dart';
+import 'common.dart';
 
 /// Colunas da tabela de produtos: título e como se ordena.
 enum _Col {
@@ -62,6 +63,105 @@ class _FoodListState extends State<FoodList> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _delete(BuildContext context, Food f) {
+    widget.store.deleteFood(f);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('"${f.name}" eliminado.'),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () => widget.store.restoreFood(f),
+          ),
+        ),
+      );
+  }
+
+  /// No telemóvel: cartões por grupo, deslizar para eliminar.
+  Widget _phoneList(
+    BuildContext context,
+    List<String> names,
+    Map<String, List<Food>> groups,
+    String Function(double?) n,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text('Ordenar por', style: TextStyle(color: scheme.outline)),
+            const SizedBox(width: 8),
+            DropdownButton<_Col>(
+              value: _sort,
+              underline: const SizedBox(),
+              items: [
+                for (final c in _Col.values)
+                  DropdownMenuItem(value: c, child: Text(c.label)),
+              ],
+              onChanged: (c) => c == null ? null : _sortBy(c),
+            ),
+            IconButton(
+              tooltip: _asc ? 'Crescente' : 'Decrescente',
+              icon: Icon(_asc ? Icons.arrow_upward : Icons.arrow_downward),
+              onPressed: () => setState(() => _asc = !_asc),
+            ),
+          ],
+        ),
+        for (final g in names) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Text(
+              g.isEmpty ? 'SEM GRUPO' : g.toUpperCase(),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ),
+          for (final f in groups[g]!)
+            Dismissible(
+              key: ValueKey(f.id),
+              direction: DismissDirection.endToStart,
+              background: const SwipeDeleteBackground(),
+              onDismissed: (_) => _delete(context, f),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                title: Text(f.name),
+                subtitle: Text(
+                  [
+                    if (f.kcal != null) '${n(f.kcal)} kcal',
+                    if (f.protein != null) 'P ${n(f.protein)} g',
+                    if (f.carbs != null) 'H ${n(f.carbs)} g',
+                    if (f.fat != null) 'G ${n(f.fat)} g',
+                    if (f.price.isNotEmpty) f.price,
+                  ].join(' · '),
+                ),
+                trailing: f.ratio == null
+                    ? null
+                    : Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _ratioColor(f.ratio)!.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          fmtNum(f.ratio!, 1),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: _ratioColor(f.ratio),
+                          ),
+                        ),
+                      ),
+                onTap: () => editFood(context, widget.store, food: f),
+              ),
+            ),
+        ],
+      ],
+    );
   }
 
   void _sortBy(_Col c) => setState(() {
@@ -207,20 +307,7 @@ class _FoodListState extends State<FoodList> {
                 visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 icon: const Icon(Icons.delete_outline),
-                onPressed: () {
-                  store.deleteFood(f);
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text('"${f.name}" eliminado.'),
-                        action: SnackBarAction(
-                          label: 'Desfazer',
-                          onPressed: () => store.restoreFood(f),
-                        ),
-                      ),
-                    );
-                },
+                onPressed: () => _delete(context, f),
               ),
             ],
           ),
@@ -240,32 +327,38 @@ class _FoodListState extends State<FoodList> {
         children: [
           Row(
             children: [
-              SizedBox(
-                width: 260,
-                child: TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(
-                    hintText: 'Procurar produto…',
-                    prefixIcon: Icon(Icons.search, size: 20),
-                    isDense: true,
-                    border: OutlineInputBorder(),
+              Flexible(
+                child: SizedBox(
+                  width: 260,
+                  child: TextField(
+                    controller: _search,
+                    decoration: const InputDecoration(
+                      hintText: 'Procurar produto…',
+                      prefixIcon: Icon(Icons.search, size: 20),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() {}),
                   ),
-                  onChanged: (_) => setState(() {}),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Valores por unidade ou por 100 g/ml (como no nome). '
-                  'kcal/prot. = calorias por grama de proteína: '
-                  'quanto mais baixo, melhor.',
-                  style: TextStyle(fontSize: 11, color: scheme.outline),
+              if (MediaQuery.sizeOf(context).width >= 600) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Valores por unidade ou por 100 g/ml (como no nome). '
+                    'kcal/prot. = calorias por grama de proteína: '
+                    'quanto mais baixo, melhor.',
+                    style: TextStyle(fontSize: 11, color: scheme.outline),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
-          if (store.foods.isEmpty)
+          if (store.foods.isNotEmpty && MediaQuery.sizeOf(context).width < 600)
+            _phoneList(context, names, groups, n)
+          else if (store.foods.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
@@ -312,6 +405,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
   ) => Expanded(
     child: TextField(
       controller: c,
+      textInputAction: TextInputAction.next,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       onChanged: (_) => changed(),
       decoration: InputDecoration(
@@ -333,7 +427,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
         return AlertDialog(
           title: Text(food == null ? 'Novo produto' : 'Editar produto'),
           content: SizedBox(
-            width: 440,
+            width: dialogWidth(dialog, 460),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -342,6 +436,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
                   TextField(
                     controller: name,
                     autofocus: food == null,
+                    textInputAction: TextInputAction.next,
                     onChanged: (_) => changed(),
                     decoration: const InputDecoration(
                       labelText: 'Produto',
@@ -353,6 +448,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
                   const SizedBox(height: 10),
                   TextField(
                     controller: group,
+                    textInputAction: TextInputAction.next,
                     onChanged: (_) => changed(),
                     decoration: const InputDecoration(
                       labelText: 'Grupo',
@@ -396,6 +492,12 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
                   const SizedBox(height: 10),
                   TextField(
                     controller: price,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (name.text.trim().isNotEmpty) {
+                        Navigator.pop(dialog, true);
+                      }
+                    },
                     decoration: const InputDecoration(
                       labelText: 'Preço',
                       hintText: 'Ex.: 1€',

@@ -981,7 +981,7 @@ class _CalendarPageState extends State<CalendarPage> {
         title: Text(fmtDayLong(day)),
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
         content: SizedBox(
-          width: 380,
+          width: dialogWidth(dialog, 380),
           child: ListenableBuilder(
             listenable: widget.store,
             builder: (context, _) => ListView(
@@ -1574,7 +1574,7 @@ class _TaskChip extends StatelessWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.clip,
-                  textScaler: TextScaler.noScaling,
+                  textScaler: eventTextScaler(context),
                   style: TextStyle(
                     fontSize: compact ? 9 : 12,
                     height: 1.1,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
 import 'package:agenda/reminders.dart';
+import 'package:agenda/settings.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
@@ -655,6 +656,40 @@ void reminderTests() {
       DateTime(2026, 12, 1, 21, 30), // tarefas à noite
     ]);
     expect(p.where((r) => r.channel == 'tasks').first.body, 'Pagar seguro');
+  });
+
+  test('lembretes seguem as Definições', () async {
+    final s = await device(null);
+    s.saveEvent(
+      Event(
+        id: newId(),
+        title: 'Reunião',
+        start: DateTime(2026, 12, 1, 10),
+        end: DateTime(2026, 12, 1, 11),
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    s.saveTask(
+      Task(
+        id: newId(),
+        title: 'Pagar seguro',
+        due: DateTime(2026, 12, 1),
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    AppSettings.instance = AppSettings.defaults()
+      ..leads = [60]
+      ..taskTimes = [(8, 0)];
+    addTearDown(() => AppSettings.instance = AppSettings.defaults());
+    final p = Reminders(s).plan(DateTime(2026, 11, 30, 8));
+    expect(
+      [for (final r in p) r.at],
+      [DateTime(2026, 12, 1, 8), DateTime(2026, 12, 1, 9)],
+    );
+    expect(p.last.body, 'Começa daqui a 1 h, às 10:00');
+    AppSettings.instance.eventReminders = false;
+    AppSettings.instance.taskReminders = false;
+    expect(Reminders(s).plan(DateTime(2026, 11, 30, 8)), isEmpty);
   });
 }
 
