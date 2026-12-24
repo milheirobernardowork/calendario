@@ -644,7 +644,16 @@ class _EventEditScreenState extends State<EventEditScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: ChoiceChip(
-                label: Text(e, style: const TextStyle(fontSize: 18)),
+                // Largura fixa: no Web a fonte dos emojis chega depois e o chip
+                // ficava estreito, a cortar o emoji.
+                label: SizedBox(
+                  width: 24,
+                  child: Text(
+                    e,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                ),
                 showCheckmark: false,
                 visualDensity: VisualDensity.compact,
                 selected: current == e,
