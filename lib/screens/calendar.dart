@@ -820,10 +820,11 @@ class _CalendarPageState extends State<CalendarPage> {
     final hidden = total - shownTotal + hiddenBars;
     // Linhas que sobram (sem mudar a altura da semana): os nomes que não
     // cabem numa linha passam a ocupar duas.
-    var spare = fits ? free - total : 0;
+    var spare = fits ? (free - total) * EventChipBox.extent : 0.0;
+    final extra = EventChipBox.twoLineHeight(context, compact) - 24;
     final twoLines = <Event>{};
     for (final e in singles.take(shown)) {
-      if (spare <= 0) break;
+      if (spare < extra) break;
       if (!EventChipBox.fitsOneLine(
         context,
         e,
@@ -832,7 +833,7 @@ class _CalendarPageState extends State<CalendarPage> {
         width: cellWidth,
       )) {
         twoLines.add(e);
-        spare--;
+        spare -= extra;
       }
     }
     final selected = day == widget.selectedDay;

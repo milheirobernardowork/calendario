@@ -132,8 +132,16 @@ class EventChipBox extends StatelessWidget {
   /// Altura ocupada por cada bloco (24 + margens).
   static const extent = 26.0;
 
-  /// Linhas do nome: 2 ocupa o lugar de dois blocos (quando sobra espaço).
+  /// Linhas do nome (2 quando sobra espaço no dia).
   final int lines;
+
+  /// Altura de um bloco com o nome em duas linhas: só o que o texto precisa,
+  /// com as mesmas margens de um bloco normal.
+  static double twoLineHeight(BuildContext context, bool compact) {
+    final font = eventTextScaler(context).scale(compact ? 9 : 12);
+    final h = (font * 1.1 * 2 + 5).ceilToDouble();
+    return h < 24 ? 24 : h;
+  }
 
   static String _label(Event event, DateTime day, bool compact) =>
       !compact && !event.allDay && event.startsOn(day)
@@ -188,7 +196,7 @@ class EventChipBox extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final color = eventColor(event.color);
     return Container(
-      height: 24 + (lines - 1) * extent,
+      height: lines > 1 ? twoLineHeight(context, compact) : 24,
       margin: const EdgeInsets.fromLTRB(2, 1, 2, 1),
       foregroundDecoration: highlight
           ? BoxDecoration(
