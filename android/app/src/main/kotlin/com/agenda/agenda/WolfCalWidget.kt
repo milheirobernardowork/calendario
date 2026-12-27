@@ -3,15 +3,19 @@ package com.agenda.agenda
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.widget.RemoteViews
 
 /**
- * Widget do ecrã principal: semanas seguidas (a atual no topo), com scroll
- * para cima e para baixo, o mês atual no cabeçalho e um botão "Hoje".
+ * Widget do ecrã principal: semanas seguidas (a atual a meio), com scroll
+ * para cima e para baixo e um botão "Hoje" que volta a pôr a semana atual a
+ * meio.
  */
 class WolfCalWidget : AppWidgetProvider() {
 
@@ -19,6 +23,7 @@ class WolfCalWidget : AppWidgetProvider() {
         // Atualiza também os dias (a marca de "hoje" muda à meia-noite).
         manager.notifyAppWidgetViewDataChanged(ids, R.id.weeks)
         for (id in ids) update(context, manager, id)
+        centerToday(context, manager, ids, goAsync())
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,12 +33,54 @@ class WolfCalWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, WolfCalWidget::class.java))
             manager.notifyAppWidgetViewDataChanged(ids, R.id.weeks)
             for (id in ids) update(context, manager, id)
+            centerToday(context, manager, ids, goAsync())
         }
     }
 
     companion object {
         const val ACTION_TODAY = "com.agenda.agenda.WIDGET_TODAY"
         const val ACTION_REFRESH = "com.agenda.agenda.WIDGET_REFRESH"
+
+        /**
+         * Põe a semana de hoje a meio do widget. A lista só sabe "mostrar a
+         * linha N" (fica em cima se estiver acima do que se vê, em baixo se
+         * estiver abaixo): primeiro vai bem para baixo e depois sobe até à
+         * linha certa, que assim fica sempre no topo.
+         */
+        private fun centerToday(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            pending: BroadcastReceiver.PendingResult?,
+        ) {
+            val data = WidgetData.load(context)
+            if (data.weeks == 0) {
+                pending?.finish()
+                return
+            }
+            val tops = ids.map { id ->
+                val opts = manager.getAppWidgetOptions(id)
+                val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                val listDp = (if (h > 0) h else 250) - 16 - 30 - 24
+                val visible = maxOf(1, listDp / 56)
+                val below = (data.todayWeek() + 3 * visible).coerceAtMost(data.weeks - 1)
+                val first = RemoteViews(context.packageName, R.layout.wolfcal_widget)
+                first.setScrollPosition(R.id.weeks, below)
+                manager.partiallyUpdateAppWidget(id, first)
+                data.topForCenteredToday(listDp)
+            }
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    ids.forEachIndexed { i, id ->
+                        val second = RemoteViews(context.packageName, R.layout.wolfcal_widget)
+                        second.setScrollPosition(R.id.weeks, tops[i])
+                        manager.partiallyUpdateAppWidget(id, second)
+                    }
+                } finally {
+                    pending?.finish()
+                }
+            }, 700)
+        }
 
         fun refreshAll(context: Context) {
             context.sendBroadcast(
@@ -52,8 +99,6 @@ class WolfCalWidget : AppWidgetProvider() {
             views.setRemoteAdapter(R.id.weeks, service)
             views.setEmptyView(R.id.weeks, R.id.empty)
 
-            val today = WidgetData.dateOf(WidgetData.todayEpochDay())
-            views.setTextViewText(R.id.month, WidgetData.monthLabel(today))
 
             val todayIntent = PendingIntent.getBroadcast(
                 context, 0,
@@ -74,9 +119,6 @@ class WolfCalWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
-
-            // A semana atual fica no topo.
-            views.setScrollPosition(R.id.weeks, WidgetData.load(context).todayWeek())
             manager.updateAppWidget(id, views)
         }
     }

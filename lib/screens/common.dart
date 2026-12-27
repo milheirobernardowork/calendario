@@ -126,10 +126,53 @@ class EventChipBox extends StatelessWidget {
     required this.day,
     required this.compact,
     this.highlight = false,
+    this.lines = 1,
   });
 
   /// Altura ocupada por cada bloco (24 + margens).
   static const extent = 26.0;
+
+  /// Linhas do nome: 2 ocupa o lugar de dois blocos (quando sobra espaço).
+  final int lines;
+
+  static String _label(Event event, DateTime day, bool compact) =>
+      !compact && !event.allDay && event.startsOn(day)
+      ? '${fmtTime(event.start)} ${event.title}'
+      : event.title;
+
+  static TextStyle _style(Color color, bool compact, bool highlight) =>
+      TextStyle(
+        // No telemóvel, letra mais pequena para caber mais do nome.
+        fontSize: compact ? 9 : 12,
+        letterSpacing: compact ? -0.2 : null,
+        height: 1.1,
+        color: onColor(color),
+        decoration: TextDecoration.none,
+        fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
+      );
+
+  /// O nome cabe numa linha num bloco com [width] de largura?
+  static bool fitsOneLine(
+    BuildContext context,
+    Event event,
+    DateTime day, {
+    required bool compact,
+    required double width,
+  }) {
+    final room = width - 4 - (compact ? 6 : 12);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: _label(event, day, compact),
+        style: _style(Colors.black, compact, false),
+      ),
+      textScaler: eventTextScaler(context),
+      textDirection: Directionality.of(context),
+      maxLines: 1,
+    )..layout();
+    final fits = tp.width <= room;
+    tp.dispose();
+    return fits;
+  }
 
   final Event event;
   final DateTime day;
@@ -144,9 +187,8 @@ class EventChipBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = eventColor(event.color);
-    final showTime = !compact && !event.allDay && event.startsOn(day);
     return Container(
-      height: 24,
+      height: 24 + (lines - 1) * extent,
       margin: const EdgeInsets.fromLTRB(2, 1, 2, 1),
       foregroundDecoration: highlight
           ? BoxDecoration(
@@ -161,20 +203,12 @@ class EventChipBox extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 6),
       alignment: Alignment.centerLeft,
       child: Text(
-        showTime ? '${fmtTime(event.start)} ${event.title}' : event.title,
-        maxLines: 1,
-        softWrap: false,
+        _label(event, day, compact),
+        maxLines: lines,
+        softWrap: lines > 1,
         overflow: TextOverflow.clip,
         textScaler: eventTextScaler(context),
-        style: TextStyle(
-          // No telemóvel, letra mais pequena para caber mais do nome.
-          fontSize: compact ? 9 : 12,
-          letterSpacing: compact ? -0.2 : null,
-          height: 1.1,
-          color: onColor(color),
-          decoration: TextDecoration.none,
-          fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
-        ),
+        style: _style(color, compact, highlight),
       ),
     );
   }

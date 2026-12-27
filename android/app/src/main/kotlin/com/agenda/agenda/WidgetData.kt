@@ -18,6 +18,36 @@ class WidgetData(val first: Long, val weeks: Int, private val days: JSONArray?) 
         return ((todayEpochDay() - first) / 7).toInt().coerceIn(0, weeks - 1)
     }
 
+    /** Altura aproximada (dp) da linha da semana [pos] no widget. */
+    fun weekHeightDp(pos: Int): Int {
+        var most = 0
+        var monthLabel = false
+        for (i in 0 until 7) {
+            val n = eventsOfDay(pos * 7 + i).length().coerceAtMost(4)
+            if (n > most) most = n
+            if (dateOf(first + pos * 7L + i).get(Calendar.DAY_OF_MONTH) == 1) monthLabel = true
+        }
+        val row = maxOf(56, 26 + most * 15)
+        return row + if (monthLabel) 27 else 0
+    }
+
+    /**
+     * Semana a pôr no topo para que a de hoje fique a meio de uma lista com
+     * [listDp] de altura.
+     */
+    fun topForCenteredToday(listDp: Int): Int {
+        val today = todayWeek()
+        var room = (listDp - weekHeightDp(today)) / 2
+        var top = today
+        while (top > 0) {
+            val h = weekHeightDp(top - 1)
+            if (h > room) break
+            room -= h
+            top--
+        }
+        return top
+    }
+
     companion object {
         private const val DAY_MS = 86_400_000L
 

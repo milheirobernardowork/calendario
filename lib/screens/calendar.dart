@@ -95,7 +95,7 @@ class _CalendarPageState extends State<CalendarPage> {
         () => openEventEditor(context, widget.store, day: widget.selectedDay),
       ),
       const SingleActivator(LogicalKeyboardKey.keyT): when(
-        () => _select(dateOnly(DateTime.now())),
+        () => _select(dateOnly(DateTime.now()), jump: true),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowLeft): when(
         () => _step(-1),
@@ -341,9 +341,10 @@ class _CalendarPageState extends State<CalendarPage> {
     return DateTime(m.year, m.month, m.day + 3);
   }
 
-  /// Mês à vista: o da semana de [_focused], pela maioria dos dias.
+  /// Mês à vista. No telemóvel (lista contínua) é o da semana de
+  /// [_focused], pela maioria dos dias; na página do mês é o de [_focused].
   DateTime get _month {
-    final t = _thursday(_focused);
+    final t = _continuous ? _thursday(_focused) : _focused;
     return DateTime(t.year, t.month);
   }
 
@@ -356,16 +357,14 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   /// Primeiro dia (segunda-feira) de cada semana à vista. Uma semana que
-  /// tem a maioria dos dias no mês seguinte já é desse mês.
+  /// fica entre dois meses aparece na página de ambos.
   List<DateTime> get _weeks {
     if (_weekView) return [_monday(_focused)];
     final month = _month;
+    final next = DateTime(month.year, month.month + 1);
     var w = _monday(month);
-    if (_thursday(w).month != month.month) {
-      w = DateTime(w.year, w.month, w.day + 7);
-    }
     final weeks = <DateTime>[];
-    while (_thursday(w).month == month.month) {
+    while (w.isBefore(next)) {
       weeks.add(w);
       w = DateTime(w.year, w.month, w.day + 7);
     }
@@ -386,12 +385,16 @@ class _CalendarPageState extends State<CalendarPage> {
         : DateTime(_month.year, _month.month + dir, 15);
   });
 
-  void _select(DateTime day) {
+  /// Seleciona [day]. Com [jump] (Hoje), muda também de página.
+  void _select(DateTime day, {bool jump = false}) {
     if (_continuous) {
       widget.onDaySelected(dateOnly(day));
       return;
     }
-    setState(() => _focused = day);
+    // Na página do mês, um dia do mês vizinho não muda de página.
+    if (jump || _weekView || day.month == _month.month) {
+      setState(() => _focused = day);
+    }
     widget.onDaySelected(dateOnly(day));
   }
 
@@ -551,7 +554,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   ),
           ),
           TextButton(
-            onPressed: () => _select(dateOnly(DateTime.now())),
+            onPressed: () => _select(dateOnly(DateTime.now()), jump: true),
             child: const Text('Hoje'),
           ),
           _monthButton(context),
@@ -747,6 +750,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   Expanded(
                     child: _cell(
                       context,
+                      cw,
                       layout.days[i],
                       today,
                       compact,
@@ -793,6 +797,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Widget _cell(
     BuildContext context,
+    double cellWidth,
     DateTime day,
     DateTime today,
     bool compact,
@@ -813,6 +818,23 @@ class _CalendarPageState extends State<CalendarPage> {
     final shown = shownTotal < singles.length ? shownTotal : singles.length;
     final shownTasks = shownTotal - shown;
     final hidden = total - shownTotal + hiddenBars;
+    // Linhas que sobram (sem mudar a altura da semana): os nomes que não
+    // cabem numa linha passam a ocupar duas.
+    var spare = fits ? free - total : 0;
+    final twoLines = <Event>{};
+    for (final e in singles.take(shown)) {
+      if (spare <= 0) break;
+      if (!EventChipBox.fitsOneLine(
+        context,
+        e,
+        day,
+        compact: compact,
+        width: cellWidth,
+      )) {
+        twoLines.add(e);
+        spare--;
+      }
+    }
     final selected = day == widget.selectedDay;
     final isToday = day == today;
     // Dias de outro mês ficam esbatidos (menos o de hoje).
@@ -914,6 +936,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     day: day,
                     compact: compact,
                     faded: outside,
+                    lines: twoLines.contains(e) ? 2 : 1,
                     onHover: (on) => _hover(e, day, on),
                     onTap: () => _continuous
                         ? _showDay(day)
@@ -1259,10 +1282,12 @@ class _EventChip extends StatelessWidget {
     required this.store,
     this.faded = false,
     this.onHover,
+    this.lines = 1,
   });
 
   final bool compact;
   final Store store;
+  final int lines;
 
   /// O rato entrou (`true`) ou saiu (`false`) do evento.
   final ValueChanged<bool>? onHover;
@@ -1274,7 +1299,12 @@ class _EventChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chip = EventChipBox(event: event, day: day, compact: compact);
+    final chip = EventChipBox(
+      event: event,
+      day: day,
+      compact: compact,
+      lines: lines,
+    );
     final child = GestureDetector(
       // Os feriados são calculados: não se editam nem se apagam.
       onTap: event.isHoliday ? null : onTap,
