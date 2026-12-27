@@ -175,7 +175,7 @@ class TaskTile extends StatelessWidget {
     final due = task.due;
     final overdue = !task.done && due != null && due.isBefore(today);
     final flag = task.done ? null : priorityColor(task.priority);
-    return ListTile(
+    final tile = ListTile(
       dense: compact,
       horizontalTitleGap: compact || inColumn ? 4 : null,
       contentPadding: compact
@@ -209,6 +209,12 @@ class TaskTile extends StatelessWidget {
             ),
       trailing: compact ? null : _buttons(context, scheme, flag),
       onTap: () => openTaskEditor(context, store, task: task),
+    );
+    // Botão direito: menu com Concluir.
+    return GestureDetector(
+      onSecondaryTapDown: (d) =>
+          showTaskMenu(context, store, task, d.globalPosition),
+      child: tile,
     );
   }
 
@@ -317,6 +323,55 @@ class _QuickAddTaskState extends State<QuickAddTask> {
 
 /// Concluir uma tarefa (depois de confirmar) elimina-a, com "Anular"
 /// durante uns segundos.
+/// Menu do botão direito numa tarefa: Editar e Concluir.
+Future<void> showTaskMenu(
+  BuildContext context,
+  Store store,
+  Task task,
+  Offset position,
+) async {
+  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final choice = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromRect(
+      position & const Size(1, 1),
+      Offset.zero & overlay.size,
+    ),
+    items: [
+      PopupMenuItem(
+        enabled: false,
+        child: Text(
+          task.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      const PopupMenuItem(
+        value: 'done',
+        child: ListTile(
+          leading: Icon(Icons.check_circle_outline),
+          title: Text('Concluir'),
+        ),
+      ),
+      const PopupMenuItem(
+        value: 'edit',
+        child: ListTile(
+          leading: Icon(Icons.edit_outlined),
+          title: Text('Editar'),
+        ),
+      ),
+    ],
+  );
+  if (!context.mounted) return;
+  switch (choice) {
+    case 'done':
+      await completeTask(context, store, task);
+    case 'edit':
+      await openTaskEditor(context, store, task: task);
+  }
+}
+
 Future<void> completeTask(BuildContext context, Store store, Task task) async {
   final ok = await showDialog<bool>(
     context: context,

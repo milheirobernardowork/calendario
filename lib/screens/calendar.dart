@@ -950,6 +950,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 for (final t in dayTasks.take(shownTasks))
                   _TaskChip(
                     task: t,
+                    store: widget.store,
                     compact: compact,
                     faded: outside,
                     onTap: () => _continuous
@@ -1532,6 +1533,7 @@ class _TaskChip extends StatelessWidget {
     required this.task,
     required this.compact,
     required this.onTap,
+    this.store,
     this.faded = false,
     this.draggable = true,
   });
@@ -1544,13 +1546,22 @@ class _TaskChip extends StatelessWidget {
   final bool faded;
   final VoidCallback onTap;
 
+  /// Para o menu do botão direito (Concluir/Editar).
+  final Store? store;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = priorityColor(task.priority) ?? scheme.outline;
     final chip = _box(context, color, scheme);
     if (!draggable) return chip;
-    final child = GestureDetector(onTap: onTap, child: chip);
+    final child = GestureDetector(
+      onTap: onTap,
+      onSecondaryTapDown: store == null
+          ? null
+          : (d) => showTaskMenu(context, store!, task, d.globalPosition),
+      child: chip,
+    );
     // Arrastar para outro dia muda a data da tarefa (no telemóvel, com toque
     // longo).
     final _TaskMove data = (task: task);
