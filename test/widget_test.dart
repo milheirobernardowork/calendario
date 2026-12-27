@@ -622,11 +622,13 @@ void taskLinkTests() {
     expect(s.tasksOn(DateTime(2026, 11, 19)), isEmpty);
     expect(s.tasksOn(DateTime(2026, 12, 2)).single.id, t.id);
     expect(isActiveTask(s.tasks.single, today), isTrue);
-    // Marcada como futura: sai das Ativas, mas continua no calendário.
+    // Com data é sempre ativa: marcar como futura não a tira das Ativas.
+    expect(s.tasks.single.active, isTrue);
     s.toggleFuture(t);
     final sections = taskSections(s.tasks, today);
-    expect(sections.first.$2, isEmpty);
-    expect(sections.last.$2.single.id, t.id);
+    expect(sections.first.$2.single.id, t.id);
+    expect(sections.last.$2, isEmpty);
+    expect(s.tasks.single.future, isFalse);
     expect(s.tasksOn(DateTime(2026, 12, 2)).single.id, t.id);
     // Eliminada (concluída): desaparece de todo o lado.
     s.deleteTask(t);

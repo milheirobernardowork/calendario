@@ -36,7 +36,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
   late DateTime? _due = widget.task != null ? widget.task!.due : widget.due;
   late int _priority = widget.task?.priority ?? 0;
   late final bool _done = widget.task?.done ?? false;
-  late bool _active = widget.task?.active ?? false;
+  late bool _active = (widget.task?.active ?? false) || _due != null;
   late bool _future = widget.task?.future ?? false;
 
   @override
@@ -61,7 +61,14 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
     );
-    if (d != null) setState(() => _due = dateOnly(d));
+    if (d != null) {
+      setState(() {
+        _due = dateOnly(d);
+        // Com data, a tarefa é ativa.
+        _active = true;
+        _future = false;
+      });
+    }
   }
 
   void _save() {
@@ -132,12 +139,18 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.bolt),
               title: const Text('Ativa'),
-              subtitle: const Text('Aparece no painel lateral do calendário'),
-              value: _active,
-              onChanged: (v) => setState(() {
-                _active = v;
-                if (v) _future = false;
-              }),
+              subtitle: Text(
+                _due != null
+                    ? 'Tem data, por isso é sempre ativa'
+                    : 'Aparece no painel lateral do calendário',
+              ),
+              value: _active || _due != null,
+              onChanged: _due != null
+                  ? null
+                  : (v) => setState(() {
+                      _active = v;
+                      if (v) _future = false;
+                    }),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -146,11 +159,13 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
               subtitle: const Text(
                 'Vai para a secção "Futuras", no fim da lista',
               ),
-              value: _future,
-              onChanged: (v) => setState(() {
-                _future = v;
-                if (v) _active = false;
-              }),
+              value: _future && _due == null,
+              onChanged: _due != null
+                  ? null
+                  : (v) => setState(() {
+                      _future = v;
+                      if (v) _active = false;
+                    }),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,

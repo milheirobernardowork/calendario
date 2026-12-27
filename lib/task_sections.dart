@@ -12,10 +12,11 @@ int compareTasks(Task a, Task b) {
 }
 
 /// A tarefa está nas "Ativas"? As marcadas como ativas e todas as que têm
-/// data, a não ser que estejam marcadas como futuras.
+/// data (ter data torna-a ativa).
 bool isActiveTask(Task t, DateTime today) {
-  if (t.done || t.future) return false;
-  return t.active || t.due != null;
+  if (t.done) return false;
+  if (t.due != null) return true;
+  return t.active && !t.future;
 }
 
 /// Tarefas por fazer, arrumadas como na lista: Ativas (com ou sem data),

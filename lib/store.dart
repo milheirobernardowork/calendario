@@ -41,6 +41,7 @@ class Store extends ChangeNotifier {
     _load();
     _ensureCorridas();
     purgeDoneTasks();
+    activateDatedTasks();
     // Sem servidor (ou antes de sincronizar) já muda o que há localmente.
     migrateColors(byTitle: _prefs.getBool(_recoloredKey) != true);
   }
@@ -274,7 +275,25 @@ class Store extends ChangeNotifier {
   // ---------------------------------------------------------------- escrita
 
   void saveEvent(Event e) => _put(_events, e);
-  void saveTask(Task t) => _put(_tasks, t);
+  void saveTask(Task t) {
+    _activateIfDated(t);
+    _put(_tasks, t);
+  }
+
+  /// Uma tarefa com data é sempre ativa (aparece na barra do calendário).
+  static bool _activateIfDated(Task t) {
+    if (t.due == null || (t.active && !t.future)) return false;
+    t.active = true;
+    t.future = false;
+    return true;
+  }
+
+  /// Marca como ativas as tarefas com data que ainda não o estavam.
+  void activateDatedTasks() {
+    for (final t in _tasks.values.toList()) {
+      if (!t.done && !t.isDeleted && _activateIfDated(t)) _put(_tasks, t);
+    }
+  }
 
   // ------------------------------------------------------ colunas (Eventos)
 
@@ -821,6 +840,7 @@ class Store extends ChangeNotifier {
         scheduleMicrotask(
           () => migrateColors(byTitle: byTitle, remember: true),
         );
+        scheduleMicrotask(activateDatedTasks);
         // Concluídas que tenham vindo de outro dispositivo.
         if (_tasks.values.any((t) => t.done && !t.isDeleted)) {
           scheduleMicrotask(purgeDoneTasks);

@@ -228,14 +228,20 @@ class TaskTile extends StatelessWidget {
           isSelected: task.future,
           icon: Icon(Icons.schedule, color: scheme.outline),
           selectedIcon: Icon(Icons.schedule, color: scheme.primary),
-          onPressed: () => store.toggleFuture(task),
+          // Com data é sempre ativa: não pode ser futura nem deixar de ser
+          // ativa (só tirando a data).
+          onPressed: task.due != null ? null : () => store.toggleFuture(task),
         ),
         IconButton(
-          tooltip: task.active ? 'Deixar de ser ativa' : 'Marcar como ativa',
-          isSelected: task.active,
+          tooltip: task.due != null
+              ? 'Tem data, por isso é sempre ativa'
+              : task.active
+              ? 'Deixar de ser ativa'
+              : 'Marcar como ativa',
+          isSelected: task.active || task.due != null,
           icon: Icon(Icons.bolt_outlined, color: scheme.outline),
           selectedIcon: const Icon(Icons.bolt, color: Color(0xFFF2A100)),
-          onPressed: () => store.toggleActive(task),
+          onPressed: task.due != null ? null : () => store.toggleActive(task),
         ),
       ],
     );
