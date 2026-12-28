@@ -775,7 +775,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   store: widget.store,
                   event: b.event,
                   day: layout.days[b.from],
-                  compact: compact && b.from == b.to,
+                  compact: compact,
                   onHover: (on) => _hover(b.event, layout.days[b.from], on),
                   onTap: () => _continuous
                       ? _showDay(layout.days[b.from])
