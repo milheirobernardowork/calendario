@@ -18,6 +18,12 @@ com sincronização através do Supabase.
 3. Cria o utilizador em **Authentication → Users → Add user**.
 4. Em **Authentication → Sign In / Providers**, desliga "Allow new users to
    sign up": a chave da app é pública e assim mais ninguém cria conta.
+5. Para a recuperação da palavra-passe: o Supabase só envia emails para
+   endereços da equipa (Organization → Team), a não ser que configures um
+   SMTP próprio. O link do email abre uma página com erro (localhost), porque a
+   app não tem página web: cola na app o link ou o endereço dessa página. Se
+   puderes editar o modelo "Reset password", põe `{{ .Token }}` para receberes
+   um código.
 
 ## 2. Correr / compilar
 
