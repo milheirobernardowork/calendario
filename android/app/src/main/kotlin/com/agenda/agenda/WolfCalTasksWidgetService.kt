@@ -72,8 +72,10 @@ class TasksFactory(private val context: Context) : RemoteViewsService.RemoteView
             v.setViewVisibility(R.id.task_date, View.GONE)
         } else {
             v.setViewVisibility(R.id.task_date, View.VISIBLE)
-            v.setTextViewText(R.id.task_date, date)
-            v.setTextColor(R.id.task_date, if (t.getInt(3) == 1) 0xFFFF8A80.toInt() else 0xFF9AA3B2.toInt())
+            val day = t.getLong(3)
+            val today = WidgetData.todayEpochDay()
+            v.setTextViewText(R.id.task_date, if (day == today) "Hoje" else date)
+            v.setTextColor(R.id.task_date, if (day != 0L && day < today) 0xFFFF8A80.toInt() else 0xFF9AA3B2.toInt())
         }
         // Círculo com a cor da prioridade (cinzento se não tiver).
         val priority = t.getLong(2).toInt()

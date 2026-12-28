@@ -1,6 +1,6 @@
--- WolfCal: lista de produtos (Corpo). Pode ser corrido mais do que uma vez.
+-- WolfCal: lista de produtos (Nutrição). Pode ser corrido mais do que uma vez.
 
--- Produtos com informação nutricional (lista do Corpo).
+-- Produtos com informação nutricional (página Nutrição).
 create table if not exists public.foods (
   id uuid primary key,
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,

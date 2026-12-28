@@ -15,9 +15,9 @@ com sincronização através do Supabase.
 
 1. Cria um projeto gratuito em <https://supabase.com>.
 2. Em **SQL Editor**, cola e corre o conteúdo de [`supabase/schema.sql`](supabase/schema.sql).
-3. (Opcional) Em **Authentication → Sign In / Providers → Email**, desliga
-   "Confirm email" para poderes criar a conta diretamente na app. Em
-   alternativa, cria o utilizador em **Authentication → Users → Add user**.
+3. Cria o utilizador em **Authentication → Users → Add user**.
+4. Em **Authentication → Sign In / Providers**, desliga "Allow new users to
+   sign up": a chave da app é pública e assim mais ninguém cria conta.
 
 ## 2. Correr / compilar
 

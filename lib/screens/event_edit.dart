@@ -147,17 +147,31 @@ class _EventEditScreenState extends State<EventEditScreen> {
     super.dispose();
   }
 
-  bool get _valid => _allDay
+  bool get _datesOk => _allDay
       ? !dateOnly(_end).isBefore(dateOnly(_start))
       : !_end.isBefore(_start);
 
+  /// Uma série sem nenhum dia (ex.: termina antes de começar) ficaria
+  /// gravada sem aparecer em lado nenhum.
+  bool get _emptySeries =>
+      _recurrence != null && _draft.nextOccurrence(_start) == null;
+
+  bool get _valid => _datesOk && !_emptySeries;
+
   void _setStart(DateTime v) {
-    // Mantém a duração ao mover o início.
-    final length = _end.difference(_start);
+    // Mantém a duração ao mover o início, em dias e horas do relógio (um
+    // dia com mudança da hora não tem 24 horas).
+    final end = DateTime(
+      v.year,
+      v.month,
+      v.day + daysBetween(_start, _end),
+      v.hour + _end.hour - _start.hour,
+      v.minute + _end.minute - _start.minute,
+    );
     setState(() {
       _anchor = null;
       _start = v;
-      _end = v.add(length.isNegative ? Duration.zero : length);
+      _end = end.isBefore(v) ? v : end;
     });
   }
 
@@ -218,7 +232,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
   Future<void> _pickUntil() async {
     final d = await showDatePicker(
       context: context,
-      initialDate: _until ?? _start,
+      initialDate: _until == null || _until!.isBefore(_start) ? _start : _until,
       firstDate: dateOnly(_start),
       lastDate: DateTime(2100, 12, 31),
     );
@@ -516,7 +530,9 @@ class _EventEditScreenState extends State<EventEditScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'O fim tem de ser depois do início.',
+                _datesOk
+                    ? 'A repetição não tem nenhum dia: vê quando termina.'
+                    : 'O fim tem de ser depois do início.',
                 style: TextStyle(color: scheme.error, fontSize: 15),
               ),
             ),

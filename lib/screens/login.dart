@@ -16,7 +16,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _message;
-  bool _isError = false;
 
   @override
   void dispose() {
@@ -25,12 +24,11 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit({required bool create}) async {
+  Future<void> _submit() async {
     final email = _email.text.trim();
     final password = _password.text;
     if (email.isEmpty || password.length < 6) {
       setState(() {
-        _isError = true;
         _message =
             'Indica o email e uma palavra-passe com 6 ou mais caracteres.';
       });
@@ -41,30 +39,19 @@ class _LoginScreenState extends State<LoginScreen> {
       _message = null;
     });
     try {
-      final auth = widget.client.auth;
-      if (create) {
-        final res = await auth.signUp(email: email, password: password);
-        if (res.session == null && mounted) {
-          setState(() {
-            _isError = false;
-            _message =
-                'Conta criada. Confirma o email que recebeste e depois entra.';
-          });
-        }
-      } else {
-        await auth.signInWithPassword(email: email, password: password);
-      }
+      await widget.client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
     } on AuthException catch (e) {
       if (mounted) {
         setState(() {
-          _isError = true;
           _message = e.message;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _isError = true;
           _message = 'Sem ligação ao servidor. Tenta novamente.';
         });
       }
@@ -109,7 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _password,
                     obscureText: true,
                     autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _submit(create: false),
+                    onSubmitted: (_) => _submit(),
                     decoration: const InputDecoration(
                       labelText: 'Palavra-passe',
                       border: OutlineInputBorder(),
@@ -117,27 +104,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   if (_message != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      _message!,
-                      style: TextStyle(
-                        color: _isError ? scheme.error : scheme.primary,
-                      ),
-                    ),
+                    Text(_message!, style: TextStyle(color: scheme.error)),
                   ],
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy ? null : () => _submit(create: false),
+                    onPressed: _busy ? null : _submit,
                     child: _busy
                         ? const SizedBox.square(
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Text('Entrar'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _busy ? null : () => _submit(create: true),
-                    child: const Text('Criar conta'),
                   ),
                 ],
               ),

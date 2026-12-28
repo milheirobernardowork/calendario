@@ -84,7 +84,9 @@ class HomeWidgetSync {
   }
 
   /// Secções de tarefas para o widget: [[nome, [[título, data, cor da
-  /// prioridade (ARGB, 0 = nenhuma), atrasada (0/1)], ...]], ...].
+  /// prioridade (ARGB, 0 = nenhuma), dia (desde 1970, 0 = sem data)], ...]],
+  /// ...]. É o widget que decide o que é "Hoje" e o que está atrasado,
+  /// porque a app pode estar dias sem abrir.
   List<Object> _tasks(DateTime today) => [
     for (final (name, items) in taskSections(store.tasks, today))
       if (items.isNotEmpty)
@@ -94,13 +96,9 @@ class HomeWidgetSync {
             for (final t in items)
               [
                 t.title,
-                t.due == null
-                    ? ''
-                    : t.due == today
-                    ? 'Hoje'
-                    : fmtDate(t.due!),
+                t.due == null ? '' : fmtDate(t.due!),
                 priorityColor(t.priority)?.toARGB32() ?? 0,
-                t.due != null && t.due!.isBefore(today) ? 1 : 0,
+                t.due == null ? 0 : _epochDay(t.due!),
               ],
           ],
         ],

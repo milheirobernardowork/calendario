@@ -784,7 +784,6 @@ void fitnessTests() {
     expect(b.day, DateTime(2026, 12, 1));
     expect(b.value(BodyMetric.weight), 85.5);
     expect(b.value(BodyMetric.calories), 400); // 700 - 300
-    expect(b.proteinGrams, 40);
   });
 
   testWidgets('editar um plano: mudar peso, retirar e juntar exercício', (

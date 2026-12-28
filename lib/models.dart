@@ -627,16 +627,6 @@ enum BodyMetric {
   }
 }
 
-/// Refeições da calculadora de calorias, pela ordem do dia.
-const mealNames = {
-  'breakfast': 'Pequeno-almoço',
-  'snack1': 'Lanche da manhã',
-  'lunch': 'Almoço',
-  'snack2': 'Lanche da tarde',
-  'dinner': 'Jantar',
-  'extras': 'Extras',
-};
-
 /// Um dia do registo do corpo: pesagem e/ou calorias.
 class BodyLog extends Record {
   BodyLog({
@@ -657,27 +647,22 @@ class BodyLog extends Record {
   /// Medições (sem as calorias, que se guardam à parte se houver refeições).
   final Map<BodyMetric, double> values;
 
-  /// Por refeição (chaves de [mealNames]): `kcal`, `protein` (g) e `food`.
+  /// Por refeição (`breakfast`, `lunch`, …): `kcal`, `protein` (g) e `food`.
   final Map<String, Map<String, dynamic>> meals;
 
   /// Calorias gastas em exercício.
   double? exercise;
   String note;
 
-  double? _mealSum(String field) {
+  /// Calorias comidas (soma das refeições).
+  double? get eaten {
     double? sum;
     for (final m in meals.values) {
-      final v = _num(m[field]);
+      final v = _num(m['kcal']);
       if (v != null) sum = (sum ?? 0) + v;
     }
     return sum;
   }
-
-  /// Calorias comidas (soma das refeições).
-  double? get eaten => _mealSum('kcal');
-
-  /// Proteína comida, em gramas.
-  double? get proteinGrams => _mealSum('protein');
 
   /// Valor de uma medida. As calorias são as líquidas (comidas − exercício)
   /// quando há refeições; senão, o valor escrito à mão.
@@ -771,7 +756,7 @@ class Workout extends Record {
   };
 }
 
-/// Produto com informação nutricional (lista de produtos do Corpo).
+/// Produto com informação nutricional (lista da Nutrição).
 class Food extends Record {
   Food({
     required super.id,

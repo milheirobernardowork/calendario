@@ -127,7 +127,23 @@ class Reminders {
     return out;
   }
 
+  bool _busy = false;
+  bool _again = false;
+
+  /// Uma marcação de cada vez: duas ao mesmo tempo misturavam avisos
+  /// antigos com os novos.
   Future<void> _reschedule() async {
+    _again = true;
+    if (_busy) return;
+    _busy = true;
+    while (_again) {
+      _again = false;
+      await _scheduleAll();
+    }
+    _busy = false;
+  }
+
+  Future<void> _scheduleAll() async {
     try {
       await _plugin.cancelAll();
       var id = 0;

@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:convert';
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -783,6 +784,52 @@ class _PageEditorState extends State<_PageEditor> {
     for (final b in _blocks) {
       _listen(b);
     }
+    _saved = _current;
+    // A app fechou ou foi minimizada: gravar já o que se escreveu.
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (s) {
+        if (s != AppLifecycleState.resumed) _saveNow();
+      },
+      onExitRequested: () async {
+        await _saveNow();
+        return AppExitResponse.exit;
+      },
+    );
+  }
+
+  late final AppLifecycleListener _lifecycle;
+
+  Future<void> _saveNow() {
+    _save();
+    return widget.store.flush();
+  }
+
+  /// A página mudou noutro dispositivo: mostra a versão nova, a não ser que
+  /// haja aqui texto ainda por gravar.
+  @override
+  void didUpdateWidget(_PageEditor old) {
+    super.didUpdateWidget(old);
+    final p = widget.page;
+    if (identical(p, old.page) || !p.updatedAt.isAfter(old.page.updatedAt)) {
+      return;
+    }
+    // shortcut: aqui a página inteira de cá ganha à de lá, juntar bloco a
+    // bloco se alguma vez se editar a mesma página nos dois ao mesmo tempo.
+    if (_current != _saved) return;
+    final gone = [..._blocks];
+    _blocks
+      ..clear()
+      ..addAll([for (final b in p.blocks) _Block(b)]);
+    _blocks.forEach(_listen);
+    _target = null;
+    _title.text = p.title;
+    _saved = _current;
+    // Os campos antigos ainda estão no ecrã até este desenho acabar.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final b in gone) {
+        b.dispose();
+      }
+    });
   }
 
   void _listen(_Block b) {
@@ -797,6 +844,7 @@ class _PageEditorState extends State<_PageEditor> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     // Ao sair da página, grava logo o que faltar.
     if (_saveTimer?.isActive ?? false) _save();
     _saveTimer?.cancel();
@@ -816,7 +864,11 @@ class _PageEditorState extends State<_PageEditor> {
   /// Conteúdo tal como foi gravado da última vez. Mover o cursor ou
   /// clicar num campo também avisa os ouvintes, mas não muda nada: nesses
   /// casos não se grava nem se envia a página.
-  late String _saved = _snapshot(widget.page.title.trim(), widget.page.blocks);
+  late String _saved;
+
+  /// O que está agora nos campos, no mesmo formato de [_saved].
+  String get _current =>
+      _snapshot(_title.text.trim(), [for (final b in _blocks) b.toJson()]);
 
   static String _snapshot(String title, List<Map<String, dynamic>> blocks) =>
       jsonEncode({'t': title, 'b': blocks});
@@ -928,7 +980,7 @@ class _PageEditorState extends State<_PageEditor> {
       folder = name;
     }
     widget.page.folder = folder;
-    _save();
+    widget.store.savePage(widget.page);
     setState(() {});
   }
 
@@ -936,7 +988,7 @@ class _PageEditorState extends State<_PageEditor> {
     tooltip: 'Cor',
     onSelected: (i) {
       widget.page.color = i;
-      _save();
+      widget.store.savePage(widget.page);
       setState(() {});
     },
     itemBuilder: (context) => [

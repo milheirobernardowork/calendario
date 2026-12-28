@@ -144,7 +144,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                               );
                               if (ok != true) return;
-                              await backups.restore(f);
+                              try {
+                                await backups.restore(f);
+                              } catch (e) {
+                                debugPrint('Cópia inválida: $e');
+                                if (!dialog.mounted) return;
+                                await showDialog<void>(
+                                  context: dialog,
+                                  builder: (c) => AlertDialog(
+                                    title: const Text('Cópia estragada'),
+                                    content: const Text(
+                                      'Não foi possível ler esta cópia. '
+                                      'Nada foi alterado: escolhe outra.',
+                                    ),
+                                    actions: [
+                                      FilledButton(
+                                        onPressed: () => Navigator.pop(c),
+                                        child: const Text('OK'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                return;
+                              }
                               if (dialog.mounted) Navigator.pop(dialog);
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(

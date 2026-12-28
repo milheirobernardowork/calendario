@@ -5,8 +5,9 @@ import '../models.dart';
 import '../store.dart';
 import 'body.dart';
 import 'common.dart';
+import 'foods.dart';
 
-/// Secção Fitness: planos de treino e registo do corpo.
+/// Secção Fitness: planos de treino, registo do corpo e nutrição.
 class FitnessPage extends StatefulWidget {
   const FitnessPage({super.key, required this.store});
 
@@ -35,10 +36,12 @@ class _FitnessPageState extends State<FitnessPage> {
     if (newItemRequests.tab == 4) _new();
   }
 
-  /// Novo plano (vista Treino) ou nova pesagem (vista Corpo).
-  void _new() => _view == 1
-      ? editBodyLog(context, widget.store)
-      : editWorkout(context, widget.store);
+  /// Novo plano, pesagem ou produto, conforme a vista.
+  void _new() => switch (_view) {
+    1 => editBodyLog(context, widget.store),
+    2 => editFood(context, widget.store),
+    _ => editWorkout(context, widget.store),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +59,7 @@ class _FitnessPageState extends State<FitnessPage> {
             heroTag: 'fitness-fab',
             onPressed: _new,
             icon: const Icon(Icons.add),
-            label: Text(_view == 1 ? 'Pesagem' : 'Plano'),
+            label: Text(const ['Plano', 'Pesagem', 'Produto'][_view]),
           ),
         ),
       ],
@@ -86,6 +89,11 @@ class _FitnessPageState extends State<FitnessPage> {
                     icon: Icon(Icons.monitor_weight_outlined),
                     label: Text('Corpo'),
                   ),
+                  ButtonSegment(
+                    value: 2,
+                    icon: Icon(Icons.restaurant_outlined),
+                    label: Text('Nutrição'),
+                  ),
                 ],
                 selected: {_view},
                 onSelectionChanged: (s) => setState(() => _view = s.first),
@@ -104,6 +112,19 @@ class _FitnessPageState extends State<FitnessPage> {
               TickerMode(
                 enabled: _view == 1,
                 child: BodyDashboard(store: widget.store),
+              ),
+              TickerMode(
+                enabled: _view == 2,
+                child: StoreListener(
+                  listenable: widget.store,
+                  builder: (context) => Centered(
+                    maxWidth: 1200,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 76),
+                      children: [FoodList(store: widget.store)],
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

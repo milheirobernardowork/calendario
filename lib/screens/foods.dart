@@ -355,11 +355,14 @@ class _FoodListState extends State<FoodList> {
 
     return Panel(
       title: 'Produtos',
-      trailing: FilledButton.tonalIcon(
-        icon: const Icon(Icons.add),
-        label: const Text('Produto'),
-        onPressed: () => editFood(context, store),
-      ),
+      // No telemóvel há o botão "+ Produto" em baixo.
+      trailing: MediaQuery.sizeOf(context).width < 600
+          ? null
+          : FilledButton.tonalIcon(
+              icon: const Icon(Icons.add),
+              label: const Text('Produto'),
+              onPressed: () => editFood(context, store),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -424,6 +427,7 @@ class _FoodListState extends State<FoodList> {
 Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
   String n(double? v) =>
       v == null ? '' : fmtNum(v, v == v.roundToDouble() ? 0 : 2);
+  // Sem dispose: a janela ainda os usa enquanto se fecha.
   final name = TextEditingController(text: food?.name ?? '');
   final group = TextEditingController(text: food?.category ?? '');
   final kcal = TextEditingController(text: n(food?.kcal));
@@ -450,11 +454,16 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
       decoration: InputDecoration(
         labelText: label,
         suffixText: unit,
+        errorText: badNum(c.text) ? 'Número inválido' : null,
         isDense: true,
         border: const OutlineInputBorder(),
       ),
     ),
   );
+
+  bool valid() =>
+      name.text.trim().isNotEmpty &&
+      ![kcal, protein, carbs, fat].any((c) => badNum(c.text));
 
   final ok = await showDialog<bool>(
     context: context,
@@ -533,9 +542,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
                     controller: price,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) {
-                      if (name.text.trim().isNotEmpty) {
-                        Navigator.pop(dialog, true);
-                      }
+                      if (valid()) Navigator.pop(dialog, true);
                     },
                     decoration: const InputDecoration(
                       labelText: 'Preço',
@@ -564,9 +571,7 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: name.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.pop(dialog, true),
+              onPressed: valid() ? () => Navigator.pop(dialog, true) : null,
               child: const Text('Guardar'),
             ),
           ],
@@ -585,8 +590,5 @@ Future<void> editFood(BuildContext context, Store store, {Food? food}) async {
       ..fat = parseNum(fat.text)
       ..price = price.text.trim();
     store.saveFood(f);
-  }
-  for (final c in [name, group, kcal, protein, carbs, fat, price]) {
-    c.dispose();
   }
 }

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
-import 'foods.dart';
 
 /// Número com vírgula decimal ("88,8").
 String fmtNum(double v, int decimals) {
@@ -17,8 +16,12 @@ String fmtNum(double v, int decimals) {
 /// Lê um número escrito com vírgula ou ponto ("88,75", "88.75").
 double? parseNum(String s) {
   final t = s.trim().replaceAll(' ', '').replaceAll(',', '.');
-  return t.isEmpty ? null : double.tryParse(t);
+  final v = double.tryParse(t);
+  return v != null && v.isFinite ? v : null;
 }
+
+/// Há texto, mas não é um número ("88kg", "88,,5").
+bool badNum(String s) => s.trim().isNotEmpty && parseNum(s) == null;
 
 const _good = Color(0xFF2E9E6B);
 const _bad = Color(0xFFE0201B);
@@ -160,8 +163,6 @@ class _BodyDashboardState extends State<BodyDashboard> {
           cards,
           const SizedBox(height: 14),
           chart,
-          const SizedBox(height: 14),
-          FoodList(store: store),
           const SizedBox(height: 14),
           Panel(
             title: 'Resumo ${_days == 0 ? 'desde o início' : 'do período'}',
@@ -591,6 +592,7 @@ Future<void> editBodyLog(
   BodyLog? log,
 }) async {
   var day = log?.day ?? dateOnly(DateTime.now());
+  // Sem dispose: a janela ainda os usa enquanto se fecha.
   final fields = {
     for (final m in BodyMetric.shown)
       m: TextEditingController(
@@ -598,6 +600,7 @@ Future<void> editBodyLog(
       ),
   };
   final note = TextEditingController(text: log?.note ?? '');
+  bool valid() => !fields.values.any((c) => badNum(c.text));
   final ok = await showDialog<bool>(
     context: context,
     builder: (dialog) => StatefulBuilder(
@@ -629,6 +632,7 @@ Future<void> editBodyLog(
                     child: TextField(
                       controller: e.value,
                       autofocus: e.key == BodyMetric.weight,
+                      onChanged: (_) => setInner(() {}),
                       textInputAction: TextInputAction.next,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -637,6 +641,9 @@ Future<void> editBodyLog(
                       decoration: InputDecoration(
                         labelText: e.key.label,
                         suffixText: e.key.unit,
+                        errorText: badNum(e.value.text)
+                            ? 'Número inválido'
+                            : null,
                         border: const OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -645,7 +652,9 @@ Future<void> editBodyLog(
                 TextField(
                   controller: note,
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => Navigator.pop(dialog, true),
+                  onSubmitted: (_) {
+                    if (valid()) Navigator.pop(dialog, true);
+                  },
                   decoration: const InputDecoration(
                     labelText: 'Notas',
                     border: OutlineInputBorder(),
@@ -662,7 +671,7 @@ Future<void> editBodyLog(
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
+            onPressed: valid() ? () => Navigator.pop(dialog, true) : null,
             child: const Text('Guardar'),
           ),
         ],
@@ -670,9 +679,9 @@ Future<void> editBodyLog(
     ),
   );
   if (ok == true) {
+    // Se o dia já tiver registo, [Store.saveBodyLog] junta os dois.
     final b =
         log ??
-        store.bodyLogOn(day) ??
         BodyLog(id: newId(), day: day, updatedAt: DateTime.now().toUtc());
     b.day = day;
     for (final e in fields.entries) {
@@ -686,10 +695,6 @@ Future<void> editBodyLog(
     b.note = note.text.trim();
     store.saveBodyLog(b);
   }
-  for (final c in fields.values) {
-    c.dispose();
-  }
-  note.dispose();
 }
 
 /// Gráfico de linha simples (valores ao longo do tempo). Com [spark], só a

@@ -502,8 +502,6 @@ class Store extends ChangeNotifier {
     return map[dateOnly(day)] ?? const [];
   }
 
-  int openTasksOn(DateTime day) => tasksOn(day).length;
-
   /// Desloca um evento [days] dias; com [copy] cria um duplicado e mantém
   /// o original. [from] é o dia de onde foi agarrado: numa série repetida,
   /// a cópia parte dessa ocorrência e não da primeira.
@@ -668,6 +666,8 @@ class Store extends ChangeNotifier {
   /// fica como está.
   void importData(Map<String, dynamic> data) {
     final now = DateTime.now().toUtc();
+    // Primeiro lê-se tudo: com um ficheiro estragado não se repõe nada.
+    final apply = <void Function()>[];
     void load<T extends Record>(
       String key,
       Map<String, T> into,
@@ -677,7 +677,7 @@ class Store extends ChangeNotifier {
         final r = parse(Map<String, dynamic>.from(j as Map))
           ..updatedAt = now
           ..dirty = true;
-        into[r.id] = r;
+        apply.add(() => into[r.id] = r);
       }
     }
 
@@ -688,6 +688,9 @@ class Store extends ChangeNotifier {
     load('workouts', _workouts, Workout.fromJson);
     load('body_logs', _bodyLogs, BodyLog.fromJson);
     load('foods', _foods, Food.fromJson);
+    for (final f in apply) {
+      f();
+    }
     _persistSoon(_tables);
     notifyListeners();
     _syncSoon();

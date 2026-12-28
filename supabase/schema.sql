@@ -159,7 +159,7 @@ begin
   end loop;
 end $$;
 
--- Produtos com informação nutricional (lista do Corpo).
+-- Produtos com informação nutricional (página Nutrição).
 create table if not exists public.foods (
   id uuid primary key,
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
