@@ -53,7 +53,7 @@ class Store extends ChangeNotifier {
   final Map<String, Task> _tasks = {};
   final Map<String, EventColumn> _categories = {};
   final Map<String, WorkPage> _pages = {};
-  final Map<String, Goal> _goals = {};
+  final Map<String, Workout> _workouts = {};
   final Map<String, BodyLog> _bodyLogs = {};
   final Map<String, Food> _foods = {};
 
@@ -93,7 +93,7 @@ class Store extends ChangeNotifier {
       _tasks.values.where((t) => t.dirty).length +
       _categories.values.where((c) => c.dirty).length +
       _pages.values.where((p) => p.dirty).length +
-      _goals.values.where((g) => g.dirty).length +
+      _workouts.values.where((w) => w.dirty).length +
       _bodyLogs.values.where((b) => b.dirty).length +
       _foods.values.where((f) => f.dirty).length;
 
@@ -192,8 +192,8 @@ class Store extends ChangeNotifier {
       ? 'tasks'
       : identical(map, _pages)
       ? 'pages'
-      : identical(map, _goals)
-      ? 'goals'
+      : identical(map, _workouts)
+      ? 'workouts'
       : identical(map, _bodyLogs)
       ? 'body_logs'
       : identical(map, _foods)
@@ -400,19 +400,22 @@ class Store extends ChangeNotifier {
     }
   }
 
-  // ------------------------------------------------------------ Objetivos
+  // -------------------------------------------------------------- Fitness
 
-  /// Objetivos e ideias (sem os eliminados), por ordem de criação.
-  List<Goal> get goals =>
-      _goals.values.where((g) => !g.isDeleted).toList()
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  /// Planos de treino, pela ordem em que foram criados.
+  List<Workout> get workouts =>
+      _workouts.values.where((w) => !w.isDeleted).toList()..sort(
+        (a, b) => a.position != b.position
+            ? a.position - b.position
+            : a.name.compareTo(b.name),
+      );
 
-  void saveGoal(Goal g) => _put(_goals, g);
-  void deleteGoal(Goal g) => _put(_goals, g, delete: true);
+  void saveWorkout(Workout w) => _put(_workouts, w);
+  void deleteWorkout(Workout w) => _put(_workouts, w, delete: true);
 
-  void restoreGoal(Goal g) {
-    g.deletedAt = null;
-    _put(_goals, g);
+  void restoreWorkout(Workout w) {
+    w.deletedAt = null;
+    _put(_workouts, w);
   }
 
   /// Registos do corpo, do mais antigo para o mais recente.
@@ -472,15 +475,6 @@ class Store extends ChangeNotifier {
   void restoreFood(Food f) {
     f.deletedAt = null;
     _put(_foods, f);
-  }
-
-  /// Último valor registado de uma medida (e o dia).
-  ({double value, DateTime day})? latest(BodyMetric m) {
-    for (final b in bodyLogs.reversed) {
-      final v = b.value(m);
-      if (v != null) return (value: v, day: b.day);
-    }
-    return null;
   }
 
   /// Desfaz a eliminação de uma tarefa.
@@ -587,13 +581,6 @@ class Store extends ChangeNotifier {
         _put(_pages, p);
       }
     }
-    for (final g in _goals.values.toList()) {
-      final to = retiredColors[g.color];
-      if (!g.isDeleted && to != null) {
-        g.color = to;
-        _put(_goals, g);
-      }
-    }
     if (byTitle && remember) _prefs.setBool(_recoloredKey, true);
   }
 
@@ -661,9 +648,9 @@ class Store extends ChangeNotifier {
         for (final p in _pages.values)
           if (!p.isDeleted) p.toRemote(),
       ],
-      'goals': [
-        for (final g in _goals.values)
-          if (!g.isDeleted) g.toRemote(),
+      'workouts': [
+        for (final w in _workouts.values)
+          if (!w.isDeleted) w.toRemote(),
       ],
       'body_logs': [
         for (final b in _bodyLogs.values)
@@ -698,7 +685,7 @@ class Store extends ChangeNotifier {
     load('tasks', _tasks, Task.fromJson);
     load('categories', _categories, EventColumn.fromJson);
     load('pages', _pages, WorkPage.fromJson);
-    load('goals', _goals, Goal.fromJson);
+    load('workouts', _workouts, Workout.fromJson);
     load('body_logs', _bodyLogs, BodyLog.fromJson);
     load('foods', _foods, Food.fromJson);
     _persistSoon(_tables);
@@ -712,7 +699,7 @@ class Store extends ChangeNotifier {
     _tasks.clear();
     _categories.clear();
     _pages.clear();
-    _goals.clear();
+    _workouts.clear();
     _bodyLogs.clear();
     _foods.clear();
     _ensureCorridas();
@@ -745,7 +732,7 @@ class Store extends ChangeNotifier {
     read('tasks', _tasks, Task.fromJson);
     read('categories', _categories, EventColumn.fromJson);
     read('pages', _pages, WorkPage.fromJson);
-    read('goals', _goals, Goal.fromJson);
+    read('workouts', _workouts, Workout.fromJson);
     read('body_logs', _bodyLogs, BodyLog.fromJson);
     read('foods', _foods, Food.fromJson);
   }
@@ -756,7 +743,7 @@ class Store extends ChangeNotifier {
     'tasks',
     'categories',
     'pages',
-    'goals',
+    'workouts',
     'body_logs',
     'foods',
   ];
@@ -766,7 +753,7 @@ class Store extends ChangeNotifier {
     'tasks' => _tasks,
     'categories' => _categories,
     'pages' => _pages,
-    'goals' => _goals,
+    'workouts' => _workouts,
     'foods' => _foods,
     _ => _bodyLogs,
   };
@@ -827,7 +814,7 @@ class Store extends ChangeNotifier {
       await table('tasks', _tasks, Task.fromJson);
       await table('categories', _categories, EventColumn.fromJson);
       await table('pages', _pages, WorkPage.fromJson);
-      await table('goals', _goals, Goal.fromJson);
+      await table('workouts', _workouts, Workout.fromJson);
       await table('body_logs', _bodyLogs, BodyLog.fromJson);
       await table('foods', _foods, Food.fromJson);
       if (!setEquals(missing, missingTables.value)) {

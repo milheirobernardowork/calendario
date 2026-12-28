@@ -723,119 +723,49 @@ class BodyLog extends Record {
   };
 }
 
-/// Objetivo (ou ideia) a longo prazo.
-class Goal extends Record {
-  Goal({
+/// Plano de treino (ex.: "Upper Body"), com os exercícios pela ordem.
+class Workout extends Record {
+  Workout({
     required super.id,
-    this.title = '',
-    this.notes = '',
-    this.idea = false,
-    this.area = '',
-    this.due,
-    this.progress = 0,
-    this.done = false,
-    this.doneAt,
-    this.color = 8,
-    List<Map<String, dynamic>>? steps,
-    this.metric,
-    this.target,
-    this.baseline,
-    DateTime? createdAt,
+    this.name = '',
+    this.info = '',
+    this.position = 0,
+    List<Map<String, dynamic>>? exercises,
     required super.updatedAt,
     super.deletedAt,
     super.dirty,
-  }) : steps = steps ?? [],
-       createdAt = createdAt ?? updatedAt;
+  }) : exercises = exercises ?? [];
 
-  String title;
-  String notes;
+  String name;
 
-  /// Ideia (ainda não é um objetivo com prazo e progresso).
-  bool idea;
+  /// Séries e repetições, como foi escrito (ex.: "3 séries / 10 reps").
+  String info;
+  int position;
 
-  /// Área da vida (Saúde, Carreira, …), texto livre.
-  String area;
+  /// Cada um com `name` e `weight` (texto livre, ex.: "60/50 kg").
+  List<Map<String, dynamic>> exercises;
 
-  /// Prazo (só a data), opcional.
-  DateTime? due;
-
-  /// Progresso manual, 0–100 (quando não há passos nem medida ligada).
-  int progress;
-  bool done;
-  DateTime? doneAt;
-  int color;
-
-  /// Passos: cada um com `text` e `done`.
-  List<Map<String, dynamic>> steps;
-
-  /// Medida do registo do corpo ligada ao objetivo (ex.: peso até 80 kg).
-  BodyMetric? metric;
-  double? target;
-
-  /// Valor da medida quando o objetivo foi criado (ponto de partida).
-  double? baseline;
-  final DateTime createdAt;
-
-  int get stepsDone => steps.where((s) => s['done'] == true).length;
-
-  /// Progresso de 0 a 1. Com medida: quanto do caminho entre o ponto de
-  /// partida e a meta já se fez. Com passos: os concluídos. Senão, o manual.
-  double progressWith(double? current) {
-    if (done) return 1;
-    if (metric != null && target != null && baseline != null) {
-      final total = target! - baseline!;
-      if (current == null) return 0;
-      if (total == 0) return 1;
-      return ((current - baseline!) / total).clamp(0.0, 1.0);
-    }
-    if (steps.isNotEmpty) return stepsDone / steps.length;
-    return progress.clamp(0, 100) / 100;
-  }
-
-  factory Goal.fromJson(Map<String, dynamic> j) {
-    final due = j['due_date'] as String?;
-    return Goal(
-      id: j['id'] as String,
-      title: j['title'] as String? ?? '',
-      notes: j['notes'] as String? ?? '',
-      idea: j['idea'] as bool? ?? false,
-      area: j['area'] as String? ?? '',
-      due: due == null ? null : dateOnly(DateTime.parse(due)),
-      progress: (j['progress'] as num?)?.toInt() ?? 0,
-      done: j['done'] as bool? ?? false,
-      doneAt: _utc(j['done_at']),
-      color: (j['color'] as num?)?.toInt() ?? 8,
-      steps: [
-        for (final s in (j['steps'] as List? ?? const []))
-          Map<String, dynamic>.from(s as Map),
-      ],
-      metric: BodyMetric.byName(j['metric'] as String?),
-      target: _num(j['target']),
-      baseline: _num(j['baseline']),
-      createdAt: _utc(j['created_at']),
-      updatedAt: _utc(j['updated_at'])!,
-      deletedAt: _utc(j['deleted_at']),
-      dirty: j['dirty'] as bool? ?? false,
-    );
-  }
+  factory Workout.fromJson(Map<String, dynamic> j) => Workout(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    info: j['info'] as String? ?? '',
+    position: (j['position'] as num?)?.toInt() ?? 0,
+    exercises: [
+      for (final e in (j['exercises'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ],
+    updatedAt: _utc(j['updated_at'])!,
+    deletedAt: _utc(j['deleted_at']),
+    dirty: j['dirty'] as bool? ?? false,
+  );
 
   @override
   Map<String, dynamic> toRemote() => {
     'id': id,
-    'title': title,
-    'notes': notes,
-    'idea': idea,
-    'area': area,
-    'due_date': due == null ? null : _ymd(due!),
-    'progress': progress,
-    'done': done,
-    'done_at': doneAt?.toIso8601String(),
-    'color': color,
-    'steps': steps,
-    'metric': metric?.name,
-    'target': target,
-    'baseline': baseline,
-    'created_at': createdAt.toIso8601String(),
+    'name': name,
+    'info': info,
+    'position': position,
+    'exercises': exercises,
     'updated_at': updatedAt.toIso8601String(),
     'deleted_at': deletedAt?.toIso8601String(),
   };

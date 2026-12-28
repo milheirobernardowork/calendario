@@ -126,7 +126,7 @@ class SupabaseSync {
       'tasks',
       'categories',
       'pages',
-      'goals',
+      'workouts',
       'body_logs',
       'foods',
     ]) {

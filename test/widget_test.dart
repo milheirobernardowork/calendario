@@ -1,14 +1,17 @@
+// ignore_for_file: deprecated_member_use
 import 'dart:convert';
 
 import 'package:agenda/holidays.dart';
 import 'package:agenda/models.dart';
 import 'package:agenda/reminders.dart';
+import 'package:agenda/screens/fitness.dart';
 import 'package:agenda/screens/common.dart'
     show trailingEmoji, withTrailingEmoji;
 import 'package:agenda/settings.dart';
 import 'package:agenda/store.dart';
 import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -88,7 +91,7 @@ void main() {
   taskLinkTests();
   reminderTests();
   colorMigrationTests();
-  goalTests();
+  fitnessTests();
   test('emoji no fim do nome', () {
     expect(withTrailingEmoji('Ginásio', '💪'), 'Ginásio 💪');
     expect(withTrailingEmoji('Ginásio 💪', '🦵'), 'Ginásio 🦵');
@@ -737,27 +740,25 @@ void colorMigrationTests() {
 class OldServer extends FakeRemote {
   @override
   Future<List<Map<String, dynamic>>> fetchAll(String table) {
-    if (table == 'goals' || table == 'body_logs' || table == 'foods') {
+    if (table == 'workouts' || table == 'body_logs' || table == 'foods') {
       throw MissingTableException(table);
     }
     return super.fetchAll(table);
   }
 }
 
-void goalTests() {
-  test('objetivos e registos do corpo sincronizam', () async {
+void fitnessTests() {
+  test('planos de treino e registos do corpo sincronizam', () async {
     final server = FakeRemote();
     final pc = await device(server);
     final phone = await device(server);
-    pc.saveGoal(
-      Goal(
+    pc.saveWorkout(
+      Workout(
         id: newId(),
-        title: 'Chegar aos 80 kg',
-        metric: BodyMetric.weight,
-        baseline: 90,
-        target: 80,
-        steps: [
-          {'text': 'Ginásio 3x', 'done': true},
+        name: 'Upper Body',
+        info: '3 sets / 10 reps',
+        exercises: [
+          {'name': 'Machine Unilateral Row', 'weight': '60/50 kg'},
         ],
         updatedAt: DateTime.now().toUtc(),
       ),
@@ -776,16 +777,51 @@ void goalTests() {
     );
     await settle(pc);
     await phone.sync(full: true);
-    final g = phone.goals.single;
-    expect(g.metric, BodyMetric.weight);
-    expect(g.steps.single['done'], isTrue);
+    final w = phone.workouts.single;
+    expect(w.info, '3 sets / 10 reps');
+    expect(w.exercises.single['weight'], '60/50 kg');
     final b = phone.bodyLogs.single;
     expect(b.day, DateTime(2026, 12, 1));
     expect(b.value(BodyMetric.weight), 85.5);
     expect(b.value(BodyMetric.calories), 400); // 700 - 300
     expect(b.proteinGrams, 40);
-    // Metade do caminho de 90 para 80.
-    expect(g.progressWith(phone.latest(BodyMetric.weight)!.value), 0.45);
+  });
+
+  testWidgets('editar um plano: mudar peso, retirar e juntar exercício', (
+    t,
+  ) async {
+    final s = await device(null);
+    s.saveWorkout(
+      Workout(
+        id: newId(),
+        name: 'Upper Body',
+        exercises: [
+          {'name': 'Chest Press', 'weight': '60 kg'},
+          {'name': 'Row', 'weight': '40 kg'},
+        ],
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FitnessPage(store: s)),
+      ),
+    );
+    await t.tap(find.byTooltip('Editar'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, '60 kg'), '65 kg');
+    await t.tap(find.byTooltip('Retirar exercício').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Exercício').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).at(4), 'Plank');
+    await t.tap(find.text('Guardar'));
+    await t.pumpAndSettle();
+    expect(s.workouts.single.exercises, [
+      {'name': 'Chest Press', 'weight': '65 kg'},
+      {'name': 'Plank', 'weight': ''},
+    ]);
+    await t.pump(const Duration(seconds: 1));
   });
 
   test('um registo por dia: o segundo junta-se ao primeiro', () async {
@@ -816,18 +852,18 @@ void goalTests() {
       final server = OldServer();
       final pc = await device(server);
       pc.saveTask(task('Normal'));
-      pc.saveGoal(
-        Goal(id: newId(), title: 'Local', updatedAt: DateTime.now().toUtc()),
+      pc.saveWorkout(
+        Workout(id: newId(), name: 'Local', updatedAt: DateTime.now().toUtc()),
       );
       await settle(pc);
       await pc.sync(full: true);
       expect(pc.status, SyncStatus.synced);
       expect(
         pc.missingTables.value,
-        containsAll(['goals', 'body_logs', 'foods']),
+        containsAll(['workouts', 'body_logs', 'foods']),
       );
       expect(server.tables['tasks'], hasLength(1));
-      expect(pc.goals.single.dirty, isTrue);
+      expect(pc.workouts.single.dirty, isTrue);
     },
   );
 }

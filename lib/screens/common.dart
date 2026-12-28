@@ -331,7 +331,7 @@ class _StoreListenerState extends State<StoreListener> {
 }
 
 /// Pedidos de "novo" (Ctrl+N) para separadores que têm os seus próprios
-/// botões (Workspace e Objetivos).
+/// botões (Workspace e Fitness).
 class NewItemRequests extends ChangeNotifier {
   int tab = -1;
 

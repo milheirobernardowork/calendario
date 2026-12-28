@@ -5,7 +5,7 @@ import '../settings.dart';
 import 'common.dart';
 
 /// Nomes dos separadores, pela ordem da app.
-const tabNames = ['Calendário', 'Tarefas', 'Eventos', 'Workspace', 'Objetivos'];
+const tabNames = ['Calendário', 'Tarefas', 'Eventos', 'Workspace', 'Fitness'];
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -182,7 +182,10 @@ class SettingsPage extends StatelessWidget {
                 section('Atalhos no computador'),
                 for (final (k, what) in const [
                   ('Ctrl + 1 … 5', 'Mudar de separador'),
-                  ('Ctrl + N', 'Novo (evento, tarefa, página, objetivo…)'),
+                  (
+                    'Ctrl + N',
+                    'Novo (evento, tarefa, página, plano de treino…)',
+                  ),
                   ('N  /  T', 'No calendário: novo evento / ir para hoje'),
                   ('←  /  →', 'No calendário: mês anterior / seguinte'),
                   ('Delete', 'No calendário: eliminar o evento escolhido'),

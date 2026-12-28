@@ -134,22 +134,14 @@ class _BodyDashboardState extends State<BodyDashboard> {
           ],
         );
 
-        final targets = [
-          for (final g in store.goals)
-            if (!g.done && !g.idea && g.metric == _metric && g.target != null)
-              g,
-        ];
         final chart = Panel(
-          title:
-              '${_metric.label} (${_metric.unit})'
-              '${targets.isEmpty ? '' : '  ·  meta ${fmtNum(targets.first.target!, _metric.decimals)}'}',
+          title: '${_metric.label} (${_metric.unit})',
           child: SizedBox(
             height: 260,
             child: LineChart(
               points: MetricStats(_metric, logs).points,
               decimals: _metric.decimals,
               color: scheme.primary,
-              target: targets.isEmpty ? null : targets.first.target,
             ),
           ),
         );
@@ -708,14 +700,12 @@ class LineChart extends StatefulWidget {
     required this.points,
     required this.decimals,
     required this.color,
-    this.target,
     this.spark = false,
   });
 
   final List<({DateTime day, double value})> points;
   final int decimals;
   final Color color;
-  final double? target;
   final bool spark;
 
   @override
@@ -786,7 +776,7 @@ class _LineChartState extends State<LineChart> {
 class _ChartGeometry {
   _ChartGeometry(LineChart w, Size size) {
     final pts = w.points;
-    final values = [for (final p in pts) p.value, ?w.target];
+    final values = [for (final p in pts) p.value];
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
     if (hi - lo < 1e-9) {
@@ -878,27 +868,6 @@ class _ChartPainter extends CustomPainter {
           '${d.day}/${d.month}/${d.year % 100}',
           Offset(g.x(d), size.height - 8),
           center: true,
-        );
-      }
-      final t = w.target;
-      if (t != null) {
-        final yy = g.y(t);
-        final dash = Paint()
-          ..color = const Color(0xFF2E9E6B)
-          ..strokeWidth = 1.5;
-        for (var xx = g.left; xx < g.right; xx += 8) {
-          canvas.drawLine(
-            Offset(xx, yy),
-            Offset(math.min(xx + 4, g.right), yy),
-            dash,
-          );
-        }
-        _text(
-          canvas,
-          'meta',
-          Offset(g.right - 2, yy - 8),
-          color: const Color(0xFF2E9E6B),
-          alignRight: true,
         );
       }
     }

@@ -18,7 +18,7 @@ import '../home_widget_sync.dart';
 import '../updates.dart';
 import 'event_edit.dart';
 import 'events_page.dart';
-import 'goals.dart';
+import 'fitness.dart';
 import 'workspace.dart';
 import 'task_edit.dart';
 import 'tasks.dart';
@@ -351,7 +351,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             TasksPage(store: store),
             EventsPage(store: store),
             WorkspacePage(store: store),
-            GoalsPage(store: store),
+            FitnessPage(store: store),
           ].indexed.map((p) {
             // As páginas escondidas não se redesenham a cada alteração.
             return TickerMode(enabled: p.$1 == _tab, child: p.$2);
@@ -474,7 +474,11 @@ const _destinations = [
     icon: Icons.article_outlined,
     selectedIcon: Icons.article,
   ),
-  (label: 'Objetivos', icon: Icons.flag_outlined, selectedIcon: Icons.flag),
+  (
+    label: 'Fitness',
+    icon: Icons.fitness_center_outlined,
+    selectedIcon: Icons.fitness_center,
+  ),
 ];
 const _agendaTabs = 3;
 
@@ -567,8 +571,8 @@ class _SideNav extends StatelessWidget {
 
 /// Nome das tabelas para o utilizador, e o ficheiro SQL que as cria.
 const _tableInfo = {
-  'goals': ('Objetivos', 'supabase/objetivos.sql'),
-  'body_logs': ('Corpo (pesagens)', 'supabase/objetivos.sql'),
+  'workouts': ('Planos de treino', 'supabase/treinos.sql'),
+  'body_logs': ('Corpo (pesagens)', 'supabase/corpo.sql'),
   'foods': ('Produtos', 'supabase/produtos.sql'),
 };
 
