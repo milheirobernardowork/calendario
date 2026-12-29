@@ -48,6 +48,10 @@ class EventEditScreen extends StatefulWidget {
   State<EventEditScreen> createState() => _EventEditScreenState();
 }
 
+/// Telemóvel, também deitado.
+bool _isPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide < 600;
+
 class _EventEditScreenState extends State<EventEditScreen> {
   late final TextEditingController _title;
   final _titleFocus = FocusNode();
@@ -453,6 +457,58 @@ class _EventEditScreenState extends State<EventEditScreen> {
     );
   }
 
+  /// Eliminar, Cancelar e Guardar. No telemóvel dividem a linha por igual,
+  /// sem ícones, para caberem os três.
+  Widget _buttons(BuildContext context) {
+    final phone = _isPhone(context);
+    final style = phone
+        ? bigButton.copyWith(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 8),
+            ),
+          )
+        : bigButton;
+    Icon? icon(IconData i) => phone ? null : Icon(i);
+    Widget label(String t) =>
+        phone ? FittedBox(fit: BoxFit.scaleDown, child: Text(t)) : Text(t);
+    final buttons = [
+      if (widget.event != null)
+        OutlinedButton.icon(
+          style: style.copyWith(
+            foregroundColor: WidgetStatePropertyAll(
+              Theme.of(context).colorScheme.error,
+            ),
+          ),
+          onPressed: _delete,
+          icon: icon(Icons.delete_outline),
+          label: label('Eliminar'),
+        ),
+      OutlinedButton.icon(
+        style: style,
+        onPressed: () => Navigator.pop(context),
+        icon: icon(Icons.close),
+        label: label('Cancelar'),
+      ),
+      FilledButton.icon(
+        style: style,
+        onPressed: _valid ? _save : null,
+        icon: icon(Icons.check),
+        label: label('Guardar'),
+      ),
+    ];
+    return phone
+        ? Row(
+            spacing: 8,
+            children: [for (final b in buttons) Expanded(child: b)],
+          )
+        : Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 10,
+            runSpacing: 10,
+            children: buttons,
+          );
+  }
+
   Widget _form(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Centered(
@@ -460,34 +516,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           // Botões no topo, sempre à vista.
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (widget.event != null)
-                OutlinedButton.icon(
-                  style: bigButton.copyWith(
-                    foregroundColor: WidgetStatePropertyAll(scheme.error),
-                  ),
-                  onPressed: _delete,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Eliminar'),
-                ),
-              OutlinedButton.icon(
-                style: bigButton,
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-                label: const Text('Cancelar'),
-              ),
-              FilledButton.icon(
-                style: bigButton,
-                onPressed: _valid ? _save : null,
-                icon: const Icon(Icons.check),
-                label: const Text('Guardar'),
-              ),
-            ],
-          ),
+          _buttons(context),
           const SizedBox(height: 16),
           _titleField(context),
           const SizedBox(height: 8),
@@ -810,7 +839,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         onDayTap: _repeat && !_instanceMode ? null : _moveToDay,
       ),
     );
-    // Com o teclado aberto (telemóvel) não sobra espaço para a semana.
+    // Com o teclado aberto (tablet) não sobra espaço para a semana.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(
@@ -818,7 +847,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         title: Text(widget.event == null ? 'Novo evento' : 'Editar evento'),
       ),
       // Metade formulário, metade semana do evento: lado a lado em janelas
-      // largas, um por cima do outro no telemóvel.
+      // largas, um por cima do outro nas estreitas.
       body: LayoutBuilder(
         builder: (context, box) => box.maxWidth >= 840
             ? Row(
@@ -832,9 +861,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
             : Column(
                 children: [
                   Expanded(child: _form(context)),
-                  // No telemóvel, ao criar um evento, só o formulário.
-                  if (!keyboard &&
-                      !(widget.event == null && box.maxWidth < 600)) ...[
+                  // No telemóvel, só o formulário.
+                  if (!keyboard && !_isPhone(context)) ...[
                     Divider(height: 1, color: divider),
                     Expanded(child: week),
                   ],

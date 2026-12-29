@@ -3,6 +3,7 @@ import 'package:agenda/models.dart';
 import 'package:agenda/screens/body.dart';
 import 'package:agenda/screens/event_edit.dart';
 import 'package:agenda/screens/fitness.dart';
+import 'package:agenda/screens/week_panel.dart';
 import 'package:agenda/screens/workspace.dart';
 import 'package:agenda/store.dart';
 import 'package:flutter/material.dart';
@@ -200,5 +201,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Soja'), findsOneWidget);
     await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('no telemóvel: botões do evento numa linha e sem a semana', (
+    t,
+  ) async {
+    final s = await open(t);
+    final e = Event(
+      id: newId(),
+      title: 'Aula',
+      start: DateTime(2027, 1, 20, 9),
+      end: DateTime(2027, 1, 20, 10),
+      updatedAt: now(),
+    );
+    await show(t, EventEditScreen(store: s, event: e));
+    expect(find.byType(WeekPanel), findsOneWidget);
+
+    t.view.physicalSize = const Size(320, 700);
+    await t.pumpAndSettle();
+    expect(find.byType(WeekPanel), findsNothing);
+    final y = t.getCenter(find.text('Eliminar')).dy;
+    expect(t.getCenter(find.text('Cancelar')).dy, y);
+    expect(t.getCenter(find.text('Guardar')).dy, y);
   });
 }
