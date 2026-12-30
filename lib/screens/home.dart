@@ -594,6 +594,7 @@ class _SideNav extends StatelessWidget {
 /// Nome das tabelas para o utilizador, e o ficheiro SQL que as cria.
 const _tableInfo = {
   'workouts': ('Planos de treino', 'supabase/treinos.sql'),
+  'training_logs': ('Treinos feitos', 'supabase/registo_treinos.sql'),
   'body_logs': ('Corpo (pesagens)', 'supabase/corpo.sql'),
   'foods': ('Produtos', 'supabase/produtos.sql'),
 };

@@ -13,6 +13,7 @@ import 'package:agenda/task_sections.dart';
 import 'package:agenda/updates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Servidor em memória partilhado por vários "dispositivos".
@@ -422,8 +423,8 @@ void syncEfficiencyTests() {
       pc.saveTask(task('T$i'));
     }
     await settle(pc);
-    // Uma sincronização = 7 tabelas.
-    expect(server.partialFetches + server.fullFetches - before, 7);
+    // Uma sincronização = 8 tabelas.
+    expect(server.partialFetches + server.fullFetches - before, 8);
     expect(server.tables['tasks'], hasLength(5));
   });
 }
@@ -740,7 +741,12 @@ void colorMigrationTests() {
 class OldServer extends FakeRemote {
   @override
   Future<List<Map<String, dynamic>>> fetchAll(String table) {
-    if (table == 'workouts' || table == 'body_logs' || table == 'foods') {
+    if (const {
+      'workouts',
+      'training_logs',
+      'body_logs',
+      'foods',
+    }.contains(table)) {
       throw MissingTableException(table);
     }
     return super.fetchAll(table);
@@ -775,8 +781,17 @@ void fitnessTests() {
         updatedAt: DateTime.now().toUtc(),
       ),
     );
+    pc.saveTrainingLog(
+      TrainingLog(
+        id: newId(),
+        day: DateTime(2026, 12, 1),
+        soreness: {Muscle.chest: 2},
+        updatedAt: DateTime.now().toUtc(),
+      ),
+    );
     await settle(pc);
     await phone.sync(full: true);
+    expect(phone.trainingLogs.single.soreness, {Muscle.chest: 2});
     final w = phone.workouts.single;
     expect(w.info, '3 sets / 10 reps');
     expect(w.exercises.single['weight'], '60/50 kg');
@@ -789,6 +804,7 @@ void fitnessTests() {
   testWidgets('editar um plano: mudar peso, retirar e juntar exercício', (
     t,
   ) async {
+    await initializeDateFormatting('pt_PT');
     final s = await device(null);
     s.saveWorkout(
       Workout(

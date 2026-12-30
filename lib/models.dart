@@ -756,6 +756,90 @@ class Workout extends Record {
   };
 }
 
+/// Grupos de músculos, para o registo de treinos e das dores.
+enum Muscle {
+  chest('Peito'),
+  back('Costas'),
+  shoulders('Ombros'),
+  biceps('Bíceps'),
+  triceps('Tríceps'),
+  core('Abdominais', restDays: 1),
+  glutes('Glúteos'),
+  quads('Quadríceps'),
+  hamstrings('Isquiotibiais'),
+  calves('Gémeos e pés', restDays: 1);
+
+  const Muscle(this.label, {this.restDays = 2});
+
+  final String label;
+
+  /// Dias até voltar a treinar o mesmo músculo (2 = dia sim, dia não).
+  final int restDays;
+}
+
+/// Um treino feito ou, com [soreness], as dores marcadas num dia.
+class TrainingLog extends Record {
+  TrainingLog({
+    required super.id,
+    required this.day,
+    this.name = '',
+    this.note = '',
+    List<Map<String, dynamic>>? exercises,
+    this.soreness,
+    required super.updatedAt,
+    super.deletedAt,
+    super.dirty,
+  }) : exercises = exercises ?? [];
+
+  DateTime day;
+
+  /// Nome do plano que se seguiu (ou o que se escreveu).
+  String name;
+  String note;
+
+  /// Como em [Workout.exercises].
+  List<Map<String, dynamic>> exercises;
+
+  /// Dor por músculo, de 1 (leve) a 3 (forte). `null` num treino; vazio
+  /// quando se marcou que já nada dói.
+  Map<Muscle, int>? soreness;
+
+  factory TrainingLog.fromJson(Map<String, dynamic> j) {
+    final sore = j['soreness'] as Map?;
+    return TrainingLog(
+      id: j['id'] as String,
+      day: dateOnly(DateTime.parse(j['day'] as String)),
+      name: j['name'] as String? ?? '',
+      note: j['note'] as String? ?? '',
+      exercises: [
+        for (final e in (j['exercises'] as List? ?? const []))
+          Map<String, dynamic>.from(e as Map),
+      ],
+      soreness: sore == null
+          ? null
+          : {
+              for (final m in Muscle.values)
+                if (sore[m.name] is num) m: (sore[m.name] as num).toInt(),
+            },
+      updatedAt: _utc(j['updated_at'])!,
+      deletedAt: _utc(j['deleted_at']),
+      dirty: j['dirty'] as bool? ?? false,
+    );
+  }
+
+  @override
+  Map<String, dynamic> toRemote() => {
+    'id': id,
+    'day': _ymd(day),
+    'name': name,
+    'note': note,
+    'exercises': exercises,
+    'soreness': soreness?.map((m, v) => MapEntry(m.name, v)),
+    'updated_at': updatedAt.toIso8601String(),
+    'deleted_at': deletedAt?.toIso8601String(),
+  };
+}
+
 /// Produto com informação nutricional (lista da Nutrição).
 class Food extends Record {
   Food({

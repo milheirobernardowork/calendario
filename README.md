@@ -84,6 +84,7 @@ Guarda uma cópia da chave fora do GitHub: sem ela não há atualizações.
 | `lib/models.dart` | `Event` e `Task` |
 | `lib/store.dart` | Dados locais + algoritmo de sincronização |
 | `lib/supabase_sync.dart` | Ligação ao Supabase (sessão, tempo real) |
+| `lib/training.dart` | Recomendação de treinos (regras) |
 | `lib/screens/` | Ecrãs: login, calendário, tarefas, editores |
 | `supabase/schema.sql` | Tabelas e regras de segurança |
 | `test/` | Testes da sincronização (`flutter test`) |

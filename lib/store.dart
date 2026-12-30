@@ -54,6 +54,7 @@ class Store extends ChangeNotifier {
   final Map<String, EventColumn> _categories = {};
   final Map<String, WorkPage> _pages = {};
   final Map<String, Workout> _workouts = {};
+  final Map<String, TrainingLog> _trainingLogs = {};
   final Map<String, BodyLog> _bodyLogs = {};
   final Map<String, Food> _foods = {};
 
@@ -94,6 +95,7 @@ class Store extends ChangeNotifier {
       _categories.values.where((c) => c.dirty).length +
       _pages.values.where((p) => p.dirty).length +
       _workouts.values.where((w) => w.dirty).length +
+      _trainingLogs.values.where((l) => l.dirty).length +
       _bodyLogs.values.where((b) => b.dirty).length +
       _foods.values.where((f) => f.dirty).length;
 
@@ -194,6 +196,8 @@ class Store extends ChangeNotifier {
       ? 'pages'
       : identical(map, _workouts)
       ? 'workouts'
+      : identical(map, _trainingLogs)
+      ? 'training_logs'
       : identical(map, _bodyLogs)
       ? 'body_logs'
       : identical(map, _foods)
@@ -416,6 +420,21 @@ class Store extends ChangeNotifier {
   void restoreWorkout(Workout w) {
     w.deletedAt = null;
     _put(_workouts, w);
+  }
+
+  /// Treinos feitos e dores, do mais recente para o mais antigo.
+  List<TrainingLog> get trainingLogs =>
+      _trainingLogs.values.where((l) => !l.isDeleted).toList()..sort((a, b) {
+        final c = b.day.compareTo(a.day);
+        return c != 0 ? c : b.updatedAt.compareTo(a.updatedAt);
+      });
+
+  void saveTrainingLog(TrainingLog l) => _put(_trainingLogs, l);
+  void deleteTrainingLog(TrainingLog l) => _put(_trainingLogs, l, delete: true);
+
+  void restoreTrainingLog(TrainingLog l) {
+    l.deletedAt = null;
+    _put(_trainingLogs, l);
   }
 
   /// Registos do corpo, do mais antigo para o mais recente.
@@ -650,6 +669,10 @@ class Store extends ChangeNotifier {
         for (final w in _workouts.values)
           if (!w.isDeleted) w.toRemote(),
       ],
+      'training_logs': [
+        for (final l in _trainingLogs.values)
+          if (!l.isDeleted) l.toRemote(),
+      ],
       'body_logs': [
         for (final b in _bodyLogs.values)
           if (!b.isDeleted) b.toRemote(),
@@ -686,6 +709,7 @@ class Store extends ChangeNotifier {
     load('categories', _categories, EventColumn.fromJson);
     load('pages', _pages, WorkPage.fromJson);
     load('workouts', _workouts, Workout.fromJson);
+    load('training_logs', _trainingLogs, TrainingLog.fromJson);
     load('body_logs', _bodyLogs, BodyLog.fromJson);
     load('foods', _foods, Food.fromJson);
     for (final f in apply) {
@@ -703,6 +727,7 @@ class Store extends ChangeNotifier {
     _categories.clear();
     _pages.clear();
     _workouts.clear();
+    _trainingLogs.clear();
     _bodyLogs.clear();
     _foods.clear();
     _ensureCorridas();
@@ -736,6 +761,7 @@ class Store extends ChangeNotifier {
     read('categories', _categories, EventColumn.fromJson);
     read('pages', _pages, WorkPage.fromJson);
     read('workouts', _workouts, Workout.fromJson);
+    read('training_logs', _trainingLogs, TrainingLog.fromJson);
     read('body_logs', _bodyLogs, BodyLog.fromJson);
     read('foods', _foods, Food.fromJson);
   }
@@ -747,6 +773,7 @@ class Store extends ChangeNotifier {
     'categories',
     'pages',
     'workouts',
+    'training_logs',
     'body_logs',
     'foods',
   ];
@@ -757,6 +784,7 @@ class Store extends ChangeNotifier {
     'categories' => _categories,
     'pages' => _pages,
     'workouts' => _workouts,
+    'training_logs' => _trainingLogs,
     'foods' => _foods,
     _ => _bodyLogs,
   };
@@ -818,6 +846,7 @@ class Store extends ChangeNotifier {
       await table('categories', _categories, EventColumn.fromJson);
       await table('pages', _pages, WorkPage.fromJson);
       await table('workouts', _workouts, Workout.fromJson);
+      await table('training_logs', _trainingLogs, TrainingLog.fromJson);
       await table('body_logs', _bodyLogs, BodyLog.fromJson);
       await table('foods', _foods, Food.fromJson);
       if (!setEquals(missing, missingTables.value)) {

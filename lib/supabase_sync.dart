@@ -127,6 +127,7 @@ class SupabaseSync {
       'categories',
       'pages',
       'workouts',
+      'training_logs',
       'body_logs',
       'foods',
     ]) {
